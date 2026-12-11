@@ -54,7 +54,7 @@ pub async fn fetch(client: &reqwest::Client, feed: &Feed) -> Result<FetchOutcome
         bail!("response too large ({} bytes)", bytes.len());
     }
 
-    let parsed = feed_rs::parser::parse(bytes.as_ref()).context("parse feed document")?;
+    let parsed = feed_rs::parser::parse(&bytes[..]).context("parse feed document")?;
     let base = feed.site_url.clone().unwrap_or_else(|| feed.url.clone());
     let mut items = Vec::with_capacity(parsed.entries.len());
 

@@ -224,8 +224,8 @@ pub fn collect_html(recipe: &Recipe, page: &Fetched, base_hint: &str) -> Result<
                 "author" => item.author = value,
                 "summary" => item.summary = value,
                 "content" => {
-                    raw_text = value;
                     item.content = html_to_text(&value);
+                    raw_text = value;
                 }
                 "published" | "date" | "published_at" => {
                     item.published_at = parse_date(&value, spec.date_format.as_deref())

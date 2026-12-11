@@ -395,7 +395,8 @@ async fn events(
     let rx = state.core.events.subscribe();
     let stream = BroadcastStream::new(rx).filter_map(|message| async move {
         let event = message.ok()?;
-        SseEvent::default().json_data(event).ok().map(Ok)
+        let frame = SseEvent::default().json_data(event).ok()?;
+        Some(Ok::<SseEvent, Infallible>(frame))
     });
     Sse::new(stream).keep_alive(KeepAlive::default())
 }

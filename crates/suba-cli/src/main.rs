@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use suba_client::Client;
-use suba_core::model::{FeedPatch, ItemFilter, ItemPatch, NewFeed};
+use suba_core::model::{ItemFilter, ItemPatch, NewFeed};
 use suba_core::util::html_to_text;
 
 #[derive(Debug, Parser)]
