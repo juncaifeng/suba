@@ -232,15 +232,6 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
                         truncate(&item.title, 40),
                         truncate(&item.feed_title, 18)
                     );
-                    if !item.read {
-                        let _ = client.patch_item(
-                            item.id,
-                            &ItemPatch {
-                                read: Some(true),
-                                ..Default::default()
-                            },
-                        );
-                    }
                 }
             }
         }
