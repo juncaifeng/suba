@@ -857,10 +857,11 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
                         .font(type_::LABEL)
                         .color(theme.text_secondary),
                 );
+            if !item.read {
+                entry = entry.child(text("未读").font(type_::LABEL).color(accent));
+            }
             if item.starred {
                 entry = entry.child(text("★ 星标").font(type_::LABEL).color(accent));
-            } else if !item.read {
-                entry = entry.child(text("未读").font(type_::LABEL).color(accent));
             }
             entry.on_press(move |s: &mut State| {
                 s.sel = index;
