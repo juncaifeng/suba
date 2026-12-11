@@ -11,6 +11,7 @@ use suba_core::discovery::Discovered;
 use suba_core::model::*;
 use suba_core::recipe::Recipe;
 
+#[derive(Clone)]
 pub struct Client {
     base: String,
     token: String,

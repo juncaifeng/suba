@@ -5,6 +5,7 @@ members = [
   "crates/suba-client",
   "crates/suba-api",
   "crates/suba-cli",
+  "crates/suba-ui",
 ]
 default-members = ["crates/suba-cli"]
 
@@ -30,7 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal", "net", "io-util"] }
 tower-http = { version = "0.6", features = ["trace", "compression-gzip", "cors"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -41,6 +42,15 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = false
+
+[patch.crates-io]
+# Rune's forked wgpu-hal / winit / sctk-adwaita / parley_engine / naga.
+# Keep these revs equal to the `rune` dependency rev above (see suba-ui/Cargo.toml).
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
