@@ -92,6 +92,7 @@ enum Command {
     /// 把订阅源移动到分组（folder 传 - 表示移出分组）
     Mv { id: i64, folder: String },
     /// 把整个源的文章标记为已读（不带 feed 则全部）
+    #[command(name = "readall", visible_alias = "read-all")]
     ReadAll {
         #[arg(short, long)]
         feed: Option<i64>,
