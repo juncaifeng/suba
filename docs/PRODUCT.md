@@ -52,7 +52,8 @@
 - [x] `dev` 滚动预发布可在 Windows 上构建出 `suba.exe` + `suba-ui.exe`。
 - [x] `v*.*.*` tag 产出带 sha256 的 Release。
 - [x] 无本地构建依赖；所有制品来自 GitHub Actions。
-- [ ] UI 在真机上的视觉验收（需要人工看一眼）。
+- [x] UI 视觉验收：headless 截图（`snapshot` workflow）已检查：分组、未读、换行、星标。
+- [ ] UI 在真实 Windows 桌面的交互验收（滚轮、点击、剪贴板、打开浏览器）。
 - [ ] 真实站点抽样 10 个，recipe 命中率记录。
 
 ## 指标（首版人工观察）

@@ -515,6 +515,11 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
             state.error = snapshot.error.clone();
             state.notice = snapshot.notice.clone();
             state.busy = false;
+            if let Some(id) = state.sel_feed {
+                if !state.feeds.iter().any(|feed| feed.id == id) {
+                    state.sel_feed = None;
+                }
+            }
             if state.sel >= state.items.len() {
                 state.sel = state.items.len().saturating_sub(1);
             }
@@ -634,6 +639,7 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             if let Some(feed_id) = state.sel_feed {
                 if state.confirm_delete == Some(feed_id) {
                     state.confirm_delete = None;
+                    state.sel_feed = None;
                     state.notice = Some("正在删除订阅…".to_string());
                     state.pending = Some(Action::DeleteFeed(feed_id));
                 } else {

@@ -10,6 +10,12 @@
 
 > 本仓库的 CI 与构建全部在 GitHub Actions 上完成，本地不需要（也不应该）跑构建。
 
+<p align="center">
+  <img src="docs/assets/ui.png" alt="suba 桌面端：订阅源 / 文章列表 / 阅读区" width="100%">
+</p>
+
+<sub>截图由 CI 用 Rune 的 headless 渲染生成（`snapshot` workflow），不是设计稿。</sub>
+
 ## 快速开始
 
 ```bash

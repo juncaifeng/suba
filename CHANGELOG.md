@@ -7,6 +7,9 @@
 - 桌面 UI：按 `a` 从剪贴板订阅；`o` 打开原文；`x x` 删除订阅；`A` 全部已读；`?` 快捷键帮助。
 - 桌面 UI：列表键盘导航自动滚动、阅读区随文章切换回到顶部、刷新/加载状态。
 - 桌面 UI：远程模式（`SUBA_URL`）与本地同进程 API 两种运行方式。
+- 桌面 UI：侧栏按文件夹分组；`u` 只看未读；`t` 切换深色/浅色；`ui.log` 记录启动与订阅错误。
+- 桌面 UI：正文按窗口宽度换行、单行标签截断、列表选中项自动滚动。
+- 订阅标题回填：从裸 URL 发现的源在首次抓取后采用站点自己的标题。
 - CLI：`suba ui` 启动桌面端；`suba folder list|add|rm`；`suba mv`；`suba readall`。
 - API 测试：健康检查免鉴权、`/feeds` 需要 Bearer token。
 
@@ -23,4 +26,5 @@
 - `suba-api`：`/api/v1` + Bearer token + SSE。
 - `suba-cli`：serve/add/feeds/ls/read/search/refresh/import/export/market/stats/doctor。
 - `suba-ui`：Rune 三栏阅读器（Windows x64）。
-- GitHub Actions：`ci`、`dev` 滚动预发布、`v*.*.*` 正式 Release。
+- GitHub Actions：`ci`、`dev` 滚动预发布、`v*.*.*` 正式 Release、`snapshot`（headless 截图）。
+- `Cargo.lock` 入库，发布构建可复现。
