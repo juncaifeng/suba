@@ -1,0 +1,49 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/suba-core",
+  "crates/suba-client",
+  "crates/suba-api",
+  "crates/suba-cli",
+]
+default-members = ["crates/suba-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/juncaifeng/suba"
+authors = ["juncaifeng"]
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+feed-rs = "2"
+futures = "0.3"
+quick-xml = { version = "0.37", features = ["serialize"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate", "json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+scraper = "0.24"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal"] }
+tower-http = { version = "0.6", features = ["trace", "compression-gzip", "cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+
+[profile.release-quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

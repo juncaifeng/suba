@@ -1,0 +1,62 @@
+name: release-dev
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-dev
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build CLI
+        run: cargo build --profile release-quick -p suba-cli
+
+      - name: Build Rune UI (optional while it stabilises)
+        continue-on-error: true
+        run: cargo build --profile release-quick -p suba-ui
+
+      - name: Package
+        shell: pwsh
+        run: ./.github/scripts/package.ps1 -Name "suba-dev-windows-x64" -ProfileDir "target/release-quick"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suba-dev-windows-x64
+          path: dist/*
+
+      - name: Publish rolling prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "dev"
+          $notes = "Rolling build from main at $env:GITHUB_SHA."
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --prerelease --title "dev builds (rolling)" --notes $notes
+          } else {
+            gh release edit $tag --prerelease --title "dev builds (rolling)" --notes $notes
+          }
+          Get-ChildItem dist -File | ForEach-Object {
+            gh release upload $tag $_.FullName --clobber
+          }

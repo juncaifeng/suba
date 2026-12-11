@@ -1,0 +1,156 @@
+use anyhow::{anyhow, Context, Result};
+
+use crate::feed::{self, FetchStatus};
+use crate::model::{Feed, NewFeed};
+use crate::recipe;
+use crate::{discovery, market, opml, Event};
+use crate::Core;
+
+pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
+    let feed = core.store.get_feed(id)?;
+    let mut etag = None;
+    let mut last_modified = None;
+
+    let items = if feed.kind == "recipe" {
+        let recipe_id = feed
+            .recipe_id
+            .clone()
+            .ok_or_else(|| anyhow!("feed {} is a recipe feed but has no recipe_id", feed.id))?;
+        let recipe = recipe::load_one(&core.recipes_dir(), &recipe_id)?;
+        let page = recipe::fetch_page(&core.http, &feed.url).await?;
+        let is_json = !recipe.list.json_path.is_empty() || page.content_type.contains("json");
+        if is_json {
+            recipe::collect_json(&recipe, &page)?
+        } else {
+            recipe::collect_html(&recipe, &page, &page.final_url)?
+        }
+    } else {
+        let outcome = feed::fetch(&core.http, &feed).await?;
+        if outcome.status == Some(FetchStatus::NotModified) {
+            core.store.set_fetch_ok(id, None, None)?;
+            let _ = core.events.send(Event::FeedUpdated {
+                feed_id: id,
+                new_items: 0,
+            });
+            return Ok(0);
+        }
+        etag = outcome.etag;
+        last_modified = outcome.last_modified;
+        outcome.items
+    };
+
+    let inserted = if items.is_empty() {
+        0
+    } else {
+        core.store.insert_items(id, &items, feed.max_items)?
+    };
+    core.store
+        .set_fetch_ok(id, etag.as_deref(), last_modified.as_deref())?;
+    let _ = core.events.send(Event::FeedUpdated {
+        feed_id: id,
+        new_items: inserted,
+    });
+    Ok(inserted)
+}
+
+pub async fn add_url(
+    core: &Core,
+    input: &str,
+    folder: Option<&str>,
+    recipe_id: Option<&str>,
+    title: Option<&str>,
+) -> Result<Feed> {
+    let recipes = recipe::load_all(&core.recipes_dir())?;
+
+    if let Some(rid) = recipe_id {
+        let recipe = recipes
+            .iter()
+            .find(|r| r.id == rid)
+            .ok_or_else(|| anyhow!("recipe {rid} is not installed"))?;
+        let nf = NewFeed {
+            url: input.trim().to_string(),
+            title: Some(title.unwrap_or(&recipe.title).to_string()),
+            folder: folder.map(str::to_string),
+            recipe_id: Some(rid.to_string()),
+            ..Default::default()
+        };
+        let feed = core.store.add_feed(&nf)?;
+        refresh_feed(core, feed.id).await?;
+        let _ = core.events.send(Event::FeedsChanged);
+        return core.store.get_feed(feed.id);
+    }
+
+    let found = discovery::discover(&core.http, input, &recipes).await?;
+    let picked = found
+        .iter()
+        .find(|d| d.kind == "feed")
+        .or_else(|| found.first())
+        .ok_or_else(|| anyhow!("nothing to subscribe to at {input}"))?;
+
+    let nf = NewFeed {
+        url: picked.url.clone(),
+        title: Some(title.unwrap_or(&picked.title).to_string()),
+        folder: folder.map(str::to_string),
+        recipe_id: picked.recipe_id.clone(),
+        ..Default::default()
+    };
+    let feed = core.store.add_feed(&nf)?;
+    refresh_feed(core, feed.id).await?;
+    let _ = core.events.send(Event::FeedsChanged);
+    core.store.get_feed(feed.id)
+}
+
+pub fn import_opml(core: &Core, bytes: &[u8]) -> Result<usize> {
+    let entries = opml::parse(bytes)?;
+    let mut count = 0usize;
+    for entry in entries {
+        core.store.ensure_feed(
+            &entry.xml_url,
+            Some(&entry.title),
+            entry.folder.as_deref(),
+            None,
+            None,
+            entry.html_url.as_deref(),
+        )?;
+        count += 1;
+    }
+    let _ = core.events.send(Event::FeedsChanged);
+    Ok(count)
+}
+
+pub fn export_opml(core: &Core) -> Result<String> {
+    let feeds = core.store.list_feeds()?;
+    let folders = core.store.list_folders()?;
+    let entries = opml::from_db(&feeds, &folders);
+    opml::build("suba subscriptions", &entries)
+}
+
+pub async fn install_recipe(core: &Core, id: &str) -> Result<recipe::Recipe> {
+    let market = market::Market::new(core.http.clone(), &core.data_dir.join("market"));
+    let manifest = market.fetch().await?;
+    let entry = manifest
+        .recipes
+        .iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| anyhow!("recipe {id} is not in the market manifest"))?
+        .clone();
+    market.install(&entry, &core.recipes_dir()).await?;
+    let _ = core.events.send(Event::RecipesChanged);
+    recipe::load_one(&core.recipes_dir(), id)
+}
+
+pub fn remove_recipe(core: &Core, id: &str) -> Result<()> {
+    recipe::remove(&core.recipes_dir(), id)?;
+    let _ = core.events.send(Event::RecipesChanged);
+    Ok(())
+}
+
+pub async fn discover(core: &Core, url: &str) -> Result<Vec<discovery::Discovered>> {
+    let recipes = recipe::load_all(&core.recipes_dir())?;
+    discovery::discover(&core.http, url, &recipes).await
+}
+
+pub fn import_file(core: &Core, path: &str) -> Result<usize> {
+    let bytes = std::fs::read(path).with_context(|| format!("read {path}"))?;
+    import_opml(core, &bytes)
+}

@@ -1,0 +1,17 @@
+{
+  "id": "v2ex",
+  "title": "V2EX 最新主题",
+  "description": "V2EX 首页主题列表",
+  "version": 1,
+  "match": ["v2ex.com", "www.v2ex.com"],
+  "tags": ["community", "tech"],
+  "author": "suba",
+  "homepage": "https://www.v2ex.com",
+  "list": { "selector": "div.cell.item", "limit": 30 },
+  "fields": {
+    "title": { "selector": "a.topic-link", "attr": "text" },
+    "link": { "selector": "a.topic-link", "attr": "href", "abs": true },
+    "guid": { "selector": "a.topic-link", "attr": "href", "abs": true },
+    "content": { "selector": "span.topic_info", "attr": "text" }
+  }
+}

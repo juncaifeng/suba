@@ -1,0 +1,60 @@
+name: release-tag
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build CLI
+        run: cargo build --profile release-quick -p suba-cli
+
+      - name: Build Rune UI (optional while it stabilises)
+        continue-on-error: true
+        run: cargo build --profile release-quick -p suba-ui
+
+      - name: Package
+        shell: pwsh
+        run: ./.github/scripts/package.ps1 -Name "suba-$env:GITHUB_REF_NAME-windows-x64" -ProfileDir "target/release-quick"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suba-release-windows-x64
+          path: dist/*
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title $tag --generate-notes
+          }
+          Get-ChildItem dist -File | ForEach-Object {
+            gh release upload $tag $_.FullName --clobber
+          }

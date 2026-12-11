@@ -1,0 +1,19 @@
+{
+  "id": "github-search",
+  "title": "GitHub 搜索（JSON API）",
+  "description": "把任意 GitHub search API 地址变成订阅源，例如 https://api.github.com/search/repositories?q=language:rust&sort=stars",
+  "version": 1,
+  "match": ["api.github.com"],
+  "tags": ["json", "github", "api"],
+  "author": "suba",
+  "homepage": "https://docs.github.com/rest/search",
+  "list": { "selector": "", "json_path": "items", "limit": 30 },
+  "fields": {
+    "title": { "json": "full_name" },
+    "link": { "json": "html_url" },
+    "guid": { "json": "html_url" },
+    "content": { "json": "description" },
+    "author": { "json": "owner.login" },
+    "published": { "json": "pushed_at" }
+  }
+}

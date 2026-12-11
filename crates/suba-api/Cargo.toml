@@ -1,0 +1,21 @@
+[package]
+name = "suba-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum = "0.8"
+futures.workspace = true
+getrandom = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+suba-core = { path = "../suba-core" }
+tokio.workspace = true
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,121 @@
+# suba
+
+订阅采集 + 阅读器。一个 Rust 内核，三种入口：**HTTP API / CLI / Rune 桌面 UI**。
+
+- **OPML**：导入导出，嵌套分组映射为文件夹。
+- **Feed**：RSS / Atom / JSON Feed，自动发现（站点 URL → Feed URL）。
+- **自定义网页抓取**：声明式 recipe（CSS 选择器 / JSON 路径），带可安装的 recipe 市场。
+- **统一 API**：CLI 与 UI 都只是 API 客户端，业务逻辑只在 `suba-core`。
+- **本地优先**：SQLite（WAL）+ 本地 HTTP，默认只监听 127.0.0.1，Bearer token 鉴权。
+
+> 本仓库的 CI 与构建全部在 GitHub Actions 上完成，本地不需要（也不应该）跑构建。
+
+## 快速开始
+
+```bash
+cargo run -p suba-cli -- serve          # 默认 127.0.0.1:7788，数据在 ~/.suba
+cargo run -p suba-cli -- add https://sspai.com
+cargo run -p suba-cli -- feeds
+cargo run -p suba-cli -- ls -u
+cargo run -p suba-cli -- read 12
+```
+
+服务端会把 token 写到 `~/.suba/token`，CLI 自动读取；远程连接用：
+
+```bash
+SUBA_URL=http://host:7788 SUBA_TOKEN=... suba feeds
+```
+
+## 命令
+
+| 命令 | 说明 |
+| --- | --- |
+| `suba serve [--addr] [--data]` | 启动 API + 后台采集调度 |
+| `suba add <url> [--folder] [--recipe]` | 自动发现 Feed 或使用 recipe 抓取 |
+| `suba feeds` / `suba ls` / `suba read <id>` | 浏览与阅读 |
+| `suba search <q>` | 搜索（标题/摘要/正文） |
+| `suba import <file.opml>` / `suba export [file]` | OPML |
+| `suba market list` / `install <id>` / `installed` | recipe 市场 |
+| `suba discover <url>` | 探测站点可订阅的 Feed / recipe |
+| `suba stats` / `suba doctor` | 统计与自检 |
+
+所有命令支持 `--json`，方便脚本和 AI agent。
+
+## 架构
+
+```
+apps/cli (clap)  ─┐
+                   ├─ suba-client ── HTTP ──┐
+apps/ui (Rune)   ─┘                          │
+                                             ▼
+                                    suba-api (axum)
+                                             │
+                                    suba-core
+                        ┌────────────┬───────┴────────┐
+                     store        collectors      scheduler
+                   (SQLite)    rss/recipe/market    (tokio)
+```
+
+关键约束：
+
+1. **内核不依赖 UI**。`suba-core` 不知道 axum、clap、Rune 的存在。
+2. **recipe 是数据，不是代码**。市场安装只写 JSON 文件，没有脚本执行。
+3. **API 是唯一契约**。CLI、桌面 UI、未来的 MCP/移动端都走同一套 `/api/v1`。
+
+## 自定义网页抓取（recipe）
+
+```json
+{
+  "id": "hacker-news",
+  "title": "Hacker News",
+  "match": ["news.ycombinator.com"],
+  "list": { "selector": "tr.athing", "limit": 30 },
+  "fields": {
+    "title":  { "selector": ".titleline > a", "attr": "text" },
+    "link":   { "selector": ".titleline > a", "attr": "href", "abs": true },
+    "guid":   { "selector": ".titleline > a", "attr": "href", "abs": true },
+    "content":{ "selector": ".titleline", "attr": "text" }
+  }
+}
+```
+
+- HTML 页面：`list.selector` + 每个字段的 `selector` / `attr` / `abs` / `regex`。
+- JSON 接口：`list.json_path` + 字段的 `json`（点号路径，支持 `items[0].name`）。
+- 市场清单：`recipes/manifest.json`，安装时校验 `sha256`。
+- 安装后：`suba add https://example.com --recipe <id>`。
+
+## API
+
+`GET /health` 无需鉴权；其余都在 `/api/v1` 下，需 `Authorization: Bearer <token>`。
+
+```
+GET/POST   /feeds            GET/PATCH/DELETE /feeds/{id}
+POST       /feeds/{id}/refresh
+GET        /items?feed_id=&unread=&starred=&q=&limit=&offset=
+GET/PATCH  /items/{id}
+GET        /search?q=
+GET/POST   /opml
+GET        /recipes        DELETE /recipes/{id}
+GET        /market?refresh=true
+POST       /market/install/{id}
+POST       /discover       GET /stats       GET /events (SSE)
+```
+
+## Release
+
+| 触发 | 渠道 |
+| --- | --- |
+| push 到 `main` | 滚动预发布 **dev builds (rolling)**（tag `dev`，每次覆盖） |
+| push tag `v0.*.*` | 正式 Release（`suba-<tag>-windows-x64.zip`） |
+
+制品包含 `suba.exe`、可选的 `suba-ui.exe`、`recipes/`、README、LICENSE 与 `.sha256`。
+
+## 数据与隐私
+
+- 数据目录：`~/.suba`（`SUBA_DATA` 可覆盖）：`suba.db`、`recipes/`、`market/`、`token`。
+- 默认只绑定 `127.0.0.1`；对外暴露请自行加 TLS 反向代理。
+- recipe 市场默认从本仓库的 `recipes/manifest.json` 拉取，可用 `SUBA_MARKET_URL` 指向自己的市场。
+
+## License
+
+MIT

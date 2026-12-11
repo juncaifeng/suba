@@ -1,0 +1,17 @@
+{
+  "id": "hacker-news",
+  "title": "Hacker News",
+  "description": "Hacker News 首页（30 条）",
+  "version": 1,
+  "match": ["news.ycombinator.com"],
+  "tags": ["tech", "news"],
+  "author": "suba",
+  "homepage": "https://news.ycombinator.com",
+  "list": { "selector": "tr.athing", "limit": 30 },
+  "fields": {
+    "title": { "selector": ".titleline > a", "attr": "text" },
+    "link": { "selector": ".titleline > a", "attr": "href", "abs": true },
+    "guid": { "selector": ".titleline > a", "attr": "href", "abs": true },
+    "content": { "selector": ".titleline", "attr": "text" }
+  }
+}

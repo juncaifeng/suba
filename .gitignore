@@ -1,0 +1,11 @@
+/target
+/data
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+Thumbs.db
+dist
+.idea
+.vscode
+*.log
