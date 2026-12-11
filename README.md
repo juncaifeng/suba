@@ -20,7 +20,13 @@ cargo run -p suba-cli -- ls -u
 cargo run -p suba-cli -- read 12
 ```
 
-服务端会把 token 写到 `~/.suba/token`，CLI 自动读取；远程连接用：
+桌面 UI（Rune，无 Chromium）随 Release 一起分发，运行 `suba-ui.exe`：
+
+- 若本机已有 `suba serve` 在跑，它直接复用；
+- 否则在同一进程内启动 API（`127.0.0.1:7788`）和采集调度；
+- 三栏布局：订阅源 / 文章列表 / 阅读区；`j`/`k` 移动，`Enter` 已读，`r` 刷新，`s` 星标。
+
+服务端会把 token 写到 `~/.suba/token`，CLI 与 UI 自动读取；远程连接用：
 
 ```bash
 SUBA_URL=http://host:7788 SUBA_TOKEN=... suba feeds
