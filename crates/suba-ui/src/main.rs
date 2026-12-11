@@ -742,6 +742,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
         }
         nav.push(
             text(folder.name.clone())
+                .truncate()
                 .font(type_::SECTION)
                 .color(theme.text_secondary),
         );
@@ -802,6 +803,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
         .gap(8.0)
         .child(
             text(state.selected_feed_title())
+                .truncate()
                 .font(type_::TITLE)
                 .color(theme.text),
         )
@@ -841,6 +843,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
                 .fill(if selected { theme.hover } else { theme.bg })
                 .child(
                     text(item.title.clone())
+                        .wrap()
                         .font(type_::BODY)
                         .color(if item.read {
                             theme.text_secondary
@@ -850,6 +853,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
                 )
                 .child(
                     text(format!("{}  ·  {}", item.feed_title, when))
+                        .truncate()
                         .font(type_::LABEL)
                         .color(theme.text_secondary),
                 );
@@ -932,7 +936,7 @@ fn feed_row(state: &State, id: Option<i64>, title: &str, unread: i64, theme: tok
         .padding(8.0)
         .radius(6.0)
         .fill(if selected { theme.hover } else { theme.card })
-        .child(text(label).font(type_::BODY).color(theme.text))
+        .child(text(label).truncate().font(type_::BODY).color(theme.text))
         .on_press(move |s: &mut State| {
             s.sel_feed = id;
             s.sel = 0;
@@ -959,10 +963,12 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
     ];
     let mut els = vec![
         text("快捷键")
+            .wrap()
             .w_full()
             .font(TextStyle::new(22.0, 600.0))
             .color(theme.text),
         text(format!("API: {base}"))
+            .wrap()
             .w_full()
             .font(type_::LABEL)
             .color(theme.text_secondary),
@@ -980,7 +986,9 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
                 )
                 .child(
                     text(desc)
-                        .w_full()
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .font(TextStyle::new(14.0, 400.0).lh(22.0))
                         .color(theme.text),
                 ),
@@ -993,14 +1001,17 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     let Some(item) = state.items.get(state.sel) else {
         return vec![
             text("欢迎使用 suba")
+                .wrap()
                 .w_full()
                 .font(TextStyle::new(26.0, 600.0))
                 .color(theme.text),
             text("复制一个网站或 Feed 地址，按 a 订阅。也可以按 ? 查看快捷键。")
+                .wrap()
                 .w_full()
                 .font(TextStyle::new(15.0, 400.0).lh(24.0))
                 .color(theme.text_secondary),
             text("批量导入 OPML：suba import subscriptions.opml")
+                .wrap()
                 .w_full()
                 .font(type_::LABEL)
                 .color(theme.text_secondary),
@@ -1021,10 +1032,12 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
 
     let mut els = vec![
         text(item.title.clone())
+            .wrap()
             .w_full()
             .font(TextStyle::new(22.0, 600.0).lh(30.0))
             .color(theme.text),
         text(meta)
+            .wrap()
             .w_full()
             .font(type_::LABEL)
             .color(theme.text_secondary),
@@ -1032,6 +1045,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     if !item.link.is_empty() {
         els.push(
             text(format!("{}    （o 打开原文）", item.link))
+                .wrap_anywhere()
                 .w_full()
                 .font(type_::LABEL)
                 .color(tok::accent(0, true)),
@@ -1040,6 +1054,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     if state.paragraphs.is_empty() {
         els.push(
             text(item.summary.clone())
+                .wrap()
                 .w_full()
                 .font(TextStyle::new(14.5, 400.0).lh(23.0))
                 .color(theme.text),
@@ -1047,6 +1062,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     } else {
         els.extend(state.paragraphs.iter().map(|paragraph| {
             text(paragraph.clone())
+                .wrap()
                 .w_full()
                 .font(TextStyle::new(14.5, 400.0).lh(23.0))
                 .color(theme.text)
