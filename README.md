@@ -20,11 +20,13 @@ cargo run -p suba-cli -- ls -u
 cargo run -p suba-cli -- read 12
 ```
 
-桌面 UI（Rune，无 Chromium）随 Release 一起分发，运行 `suba-ui.exe`：
+桌面 UI（Rune，无 Chromium）随 Release 一起分发，运行 `suba ui` 或直接点 `suba-ui.exe`：
 
-- 若本机已有 `suba serve` 在跑，它直接复用；
-- 否则在同一进程内启动 API（`127.0.0.1:7788`）和采集调度；
-- 三栏布局：订阅源 / 文章列表 / 阅读区；`j`/`k` 移动，`Enter` 已读，`r` 刷新，`s` 星标。
+- 若本机已有 `suba serve` 在跑，它直接复用；否则在同一进程内启动 API 和采集调度；
+- 三栏布局：订阅源 / 文章列表 / 阅读区；
+- `a` 从剪贴板订阅（复制站点或 Feed 链接即可，自动发现/匹配 recipe）；
+- `j`/`k` 移动（列表自动滚动），`Enter` 已读，`o` 打开原文，`s` 星标，`r` 刷新，`A` 全部已读，`x x` 删除源，`?` 帮助；
+- 远程模式：`SUBA_URL=http://host:7788 SUBA_TOKEN=... suba-ui.exe`。
 
 服务端会把 token 写到 `~/.suba/token`，CLI 与 UI 自动读取；远程连接用：
 
@@ -40,6 +42,10 @@ SUBA_URL=http://host:7788 SUBA_TOKEN=... suba feeds
 | `suba add <url> [--folder] [--recipe]` | 自动发现 Feed 或使用 recipe 抓取 |
 | `suba feeds` / `suba ls` / `suba read <id>` | 浏览与阅读 |
 | `suba search <q>` | 搜索（标题/摘要/正文） |
+| `suba ui` | 启动桌面端（`suba-ui` 与 `suba` 同目录） |
+| `suba folder list` / `add <name>` / `rm <id>` | 分组管理 |
+| `suba mv <id> <folder>` / `<folder>` 传 `-` | 移动订阅源 / 移出分组 |
+| `suba readall [--feed id]` | 整源/全部标记已读 |
 | `suba import <file.opml>` / `suba export [file]` | OPML |
 | `suba market list` / `install <id>` / `installed` | recipe 市场 |
 | `suba discover <url>` | 探测站点可订阅的 Feed / recipe |

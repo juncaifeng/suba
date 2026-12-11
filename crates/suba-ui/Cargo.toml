@@ -16,5 +16,8 @@ suba-client = { path = "../suba-client" }
 suba-core = { path = "../suba-core" }
 tokio.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+arboard = "3"
+
 [lints]
 workspace = true

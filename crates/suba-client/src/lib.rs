@@ -136,6 +136,18 @@ impl Client {
         self.json(self.get("/api/v1/folders").send()?)
     }
 
+    pub fn create_folder(&self, name: &str) -> Result<Folder> {
+        self.json(
+            self.post("/api/v1/folders")
+                .json(&serde_json::json!({ "name": name }))
+                .send()?,
+        )
+    }
+
+    pub fn delete_folder(&self, id: i64) -> Result<()> {
+        self.ok(self.delete(&format!("/api/v1/folders/{id}")).send()?)
+    }
+
     pub fn items(&self, filter: &ItemFilter) -> Result<Vec<Item>> {
         self.json(self.get(&items_path(filter)).send()?)
     }

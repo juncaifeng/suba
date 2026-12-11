@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use suba_client::Client;
-use suba_core::model::{ItemFilter, ItemPatch, NewFeed};
+use suba_core::model::{FeedPatch, ItemFilter, ItemPatch, NewFeed};
 use suba_core::util::html_to_text;
 
 #[derive(Debug, Parser)]
@@ -84,6 +84,20 @@ enum Command {
     Export { file: Option<String> },
     /// 列出分组
     Folders,
+    /// 管理分组
+    Folder {
+        #[command(subcommand)]
+        cmd: FolderCommand,
+    },
+    /// 把订阅源移动到分组（folder 传 - 表示移出分组）
+    Mv { id: i64, folder: String },
+    /// 把整个源的文章标记为已读（不带 feed 则全部）
+    ReadAll {
+        #[arg(short, long)]
+        feed: Option<i64>,
+    },
+    /// 启动桌面 UI（suba-ui 与 suba 同目录）
+    Ui,
     /// recipe 市场
     Market {
         #[command(subcommand)]
@@ -95,6 +109,16 @@ enum Command {
     Stats,
     /// 自检：服务是否在线、token、数据目录
     Doctor,
+}
+
+#[derive(Debug, Subcommand)]
+enum FolderCommand {
+    /// 列出分组
+    List,
+    /// 新建分组
+    Add { name: String },
+    /// 删除分组（订阅源会回到未分组，不删除）
+    Rm { id: i64 },
 }
 
 #[derive(Debug, Subcommand)]
@@ -116,11 +140,30 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.cmd {
         Command::Serve { addr, data } => serve(addr, data),
+        Command::Ui => launch_ui(),
         cmd => {
             let client = client_from(cli.url, cli.token)?;
             run(&client, cmd, cli.json)
         }
     }
+}
+
+fn launch_ui() -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let dir = exe
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("cannot locate the suba executable"))?;
+    let name = if cfg!(windows) { "suba-ui.exe" } else { "suba-ui" };
+    let ui = dir.join(name);
+    if !ui.exists() {
+        bail!(
+            "找不到 {}，请把 suba-ui 与 suba 解压到同一目录",
+            ui.display()
+        );
+    }
+    std::process::Command::new(&ui).spawn()?;
+    println!("启动 {}", ui.display());
+    Ok(())
 }
 
 fn client_from(url: Option<String>, token: Option<String>) -> Result<Client> {
@@ -365,6 +408,56 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
                 }
             }
         }
+        Command::Folder { cmd } => match cmd {
+            FolderCommand::List => {
+                let folders = client.folders()?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&folders)?);
+                } else if folders.is_empty() {
+                    println!("没有分组。");
+                } else {
+                    for folder in folders {
+                        println!("{:>4}  {}", folder.id, folder.name);
+                    }
+                }
+            }
+            FolderCommand::Add { name } => {
+                let folder = client.create_folder(&name)?;
+                println!("created folder #{} {}", folder.id, folder.name);
+            }
+            FolderCommand::Rm { id } => {
+                client.delete_folder(id)?;
+                println!("deleted folder #{id}");
+            }
+        },
+        Command::Mv { id, folder } => {
+            let target = if folder == "-" || folder.trim().is_empty() {
+                None
+            } else {
+                Some(folder)
+            };
+            let feed = client.patch_feed(
+                id,
+                &FeedPatch {
+                    folder: Some(target),
+                    ..Default::default()
+                },
+            )?;
+            println!("moved #{} {}", feed.id, feed.title);
+        }
+        Command::ReadAll { feed } => {
+            let marked = match feed {
+                Some(id) => client.mark_feed_read(id)?,
+                None => {
+                    let mut total = 0;
+                    for feed in client.feeds()? {
+                        total += client.mark_feed_read(feed.id)?;
+                    }
+                    total
+                }
+            };
+            println!("marked {marked} items read");
+        }
         Command::Market { cmd } => market(client, cmd, json)?,
         Command::Discover { url } => {
             let found = client.discover(&url)?;
@@ -398,7 +491,7 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
             }
         }
         Command::Doctor => doctor(client, json)?,
-        Command::Serve { .. } => unreachable!(),
+        Command::Serve { .. } | Command::Ui => unreachable!(),
     }
     Ok(())
 }

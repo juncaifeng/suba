@@ -1,0 +1,26 @@
+# Changelog
+
+## v0.2.0 — 2026-12-12
+
+### 新增
+
+- 桌面 UI：按 `a` 从剪贴板订阅；`o` 打开原文；`x x` 删除订阅；`A` 全部已读；`?` 快捷键帮助。
+- 桌面 UI：列表键盘导航自动滚动、阅读区随文章切换回到顶部、刷新/加载状态。
+- 桌面 UI：远程模式（`SUBA_URL`）与本地同进程 API 两种运行方式。
+- CLI：`suba ui` 启动桌面端；`suba folder list|add|rm`；`suba mv`；`suba readall`。
+- API 测试：健康检查免鉴权、`/feeds` 需要 Bearer token。
+
+### 改进
+
+- 空状态与错误提示改成可操作文案；侧栏显示版本与快捷键提示。
+- 刷新只刷新当前选中的源（未选源时刷新全部）。
+
+## v0.1.0 — 2026-12-11
+
+首个可运行版本：
+
+- `suba-core`：SQLite（WAL）、RSS/Atom/JSON Feed、OPML 导入导出、声明式 recipe、市场、调度。
+- `suba-api`：`/api/v1` + Bearer token + SSE。
+- `suba-cli`：serve/add/feeds/ls/read/search/refresh/import/export/market/stats/doctor。
+- `suba-ui`：Rune 三栏阅读器（Windows x64）。
+- GitHub Actions：`ci`、`dev` 滚动预发布、`v*.*.*` 正式 Release。
