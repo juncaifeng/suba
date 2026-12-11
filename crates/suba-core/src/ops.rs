@@ -10,6 +10,8 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
     let feed = core.store.get_feed(id)?;
     let mut etag = None;
     let mut last_modified = None;
+    let mut feed_title = None;
+    let mut site_url = None;
 
     let items = if feed.kind == "recipe" {
         let recipe_id = feed
@@ -36,6 +38,8 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
         }
         etag = outcome.etag;
         last_modified = outcome.last_modified;
+        feed_title = outcome.title;
+        site_url = outcome.site_url;
         outcome.items
     };
 
@@ -46,6 +50,21 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
     };
     core.store
         .set_fetch_ok(id, etag.as_deref(), last_modified.as_deref())?;
+
+    // A feed discovered from a bare URL starts out named after the host; adopt the
+    // publisher's own title once we know it.
+    let auto_named = feed.title == feed.url || feed.title == crate::util::host_of(&feed.url);
+    if auto_named {
+        if let Some(title) = feed_title.filter(|title| !title.trim().is_empty()) {
+            core.store.set_feed_title(id, &title)?;
+        }
+    }
+    if feed.site_url.is_none() {
+        if let Some(site) = site_url {
+            core.store.set_feed_site(id, &site)?;
+        }
+    }
+
     let _ = core.events.send(Event::FeedUpdated {
         feed_id: id,
         new_items: inserted,

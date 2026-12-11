@@ -336,6 +336,22 @@ impl Store {
         Ok(())
     }
 
+    pub fn set_feed_title(&self, id: i64, title: &str) -> Result<()> {
+        self.conn().execute(
+            "UPDATE feeds SET title = ?1 WHERE id = ?2",
+            params![title, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_feed_site(&self, id: i64, site_url: &str) -> Result<()> {
+        self.conn().execute(
+            "UPDATE feeds SET site_url = ?1 WHERE id = ?2 AND site_url IS NULL",
+            params![site_url, id],
+        )?;
+        Ok(())
+    }
+
     pub fn set_fetch_ok(
         &self,
         id: i64,
