@@ -1,0 +1,35 @@
+name: snapshot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build UI (debug, tooling available)
+        run: cargo build --profile dev -p suba-ui
+
+      - name: Render UI snapshot
+        shell: pwsh
+        run: |
+          $env:SUBA_DEMO = "1"
+          New-Item -ItemType Directory -Force docs/assets | Out-Null
+          target/debug/suba-ui.exe --snap docs/assets/ui.png --scene default
+          Get-Item docs/assets/ui.png | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suba-ui-snapshot
+          path: docs/assets/ui.png

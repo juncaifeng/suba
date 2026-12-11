@@ -11,7 +11,7 @@ use std::time::Duration;
 use rune::tok::{self, type_};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, ScrollSpec, TextStyle, Tx, Waker, col, el, row, text};
 use suba_client::Client;
-use suba_core::model::{Feed, Item, ItemFilter, ItemPatch, NewFeed};
+use suba_core::model::{Feed, Folder, Item, ItemFilter, ItemPatch, NewFeed};
 use suba_core::util::html_to_text;
 
 const BASE: &str = "http://127.0.0.1:7788";
@@ -20,6 +20,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Default, Clone)]
 struct Snapshot {
     rev: u64,
+    folders: Vec<Folder>,
     feeds: Vec<Feed>,
     items: Vec<Item>,
     error: Option<String>,
@@ -55,6 +56,7 @@ struct State {
     base: String,
     shared: Arc<Mutex<Snapshot>>,
     applied: u64,
+    folders: Vec<Folder>,
     feeds: Vec<Feed>,
     items: Vec<Item>,
     sel_feed: Option<i64>,
@@ -67,11 +69,16 @@ struct State {
     notice: Option<String>,
     busy: bool,
     help: bool,
+    unread_only: bool,
+    dark: bool,
     confirm_delete: Option<i64>,
 }
 
 impl State {
     fn init() -> Self {
+        if std::env::var("SUBA_DEMO").is_ok() {
+            return demo_state();
+        }
         let base = std::env::var("SUBA_URL").unwrap_or_else(|_| BASE.to_string());
         let local = base == BASE || base.contains("127.0.0.1") || base.contains("localhost");
         if local {
@@ -88,12 +95,13 @@ impl State {
         let client = Client::new(&base, token)
             .unwrap_or_else(|_| Client::new(&base, "").expect("http client"));
 
-        let (feeds, items, error) = load(&client, None);
+        let (folders, feeds, items, error) = load(&client, None, false);
         let mut state = Self {
             client,
             base,
             shared: Arc::new(Mutex::new(Snapshot::default())),
             applied: 0,
+            folders,
             feeds,
             items,
             sel_feed: None,
@@ -106,6 +114,8 @@ impl State {
             notice: None,
             busy: false,
             help: false,
+            unread_only: false,
+            dark: true,
             confirm_delete: None,
         };
         state.refresh_reader();
@@ -153,24 +163,121 @@ impl State {
     }
 }
 
-fn load(client: &Client, feed_id: Option<i64>) -> (Vec<Feed>, Vec<Item>, Option<String>) {
+/// Demo data for headless snapshots and first-run screenshots (SUBA_DEMO=1).
+fn demo_state() -> State {
+    let feeds: Vec<Feed> = serde_json::from_value(serde_json::json!([
+        {
+            "id": 1, "title": "少数派", "url": "https://sspai.com/feed",
+            "site_url": "https://sspai.com", "kind": "feed", "config": {},
+            "folder_id": 1, "interval_min": 30, "max_items": 0,
+            "last_fetch": "2026-12-12T08:00:00Z", "unread": 3,
+            "created_at": "2026-11-01T00:00:00Z"
+        },
+        {
+            "id": 2, "title": "Hacker News", "url": "https://news.ycombinator.com",
+            "site_url": "https://news.ycombinator.com", "kind": "recipe",
+            "recipe_id": "hacker-news", "config": {}, "folder_id": 2, "interval_min": 30,
+            "max_items": 0, "last_fetch": "2026-12-12T08:05:00Z", "unread": 2,
+            "created_at": "2026-11-02T00:00:00Z"
+        },
+        {
+            "id": 3, "title": "阮一峰的网络日志", "url": "https://www.ruanyifeng.com/blog/atom.xml",
+            "site_url": "https://www.ruanyifeng.com", "kind": "feed", "config": {},
+            "folder_id": 1, "interval_min": 60, "max_items": 0,
+            "last_fetch": "2026-12-12T06:00:00Z", "unread": 0,
+            "created_at": "2026-11-03T00:00:00Z"
+        }
+    ]))
+    .unwrap_or_default();
+
+    let items: Vec<Item> = serde_json::from_value(serde_json::json!([
+        {
+            "id": 101, "feed_id": 1, "feed_title": "少数派", "guid": "sspai-1",
+            "title": "用 Rust 重写一个阅读器：三个月后的复盘",
+            "link": "https://sspai.com/post/1001", "author": "Matrix",
+            "summary": "从 Tauri 换到 GPU 原生 UI，启动、内存与手感发生了什么变化。",
+            "content": "<p>三个月前，我们把一个订阅阅读器从 WebView 搬到了 GPU 原生 UI。最直观的变化是冷启动：从 1.8 秒降到了 240 毫秒，内存占用也从 180MB 降到了 60MB。</p><p>这篇文章记录三个决定：为什么把业务逻辑全部留在 HTTP API 后面；为什么采集器只接受声明式 recipe；以及为什么中文排版比想象中更值得投入。</p><p>最后一件事：滚动。读者 80% 的时间都在滚动，任何一次掉帧都会被感知到。</p>",
+            "published_at": "2026-12-12T03:20:00Z", "fetched_at": "2026-12-12T08:00:00Z",
+            "read": false, "starred": false, "archived": false
+        },
+        {
+            "id": 102, "feed_id": 2, "feed_title": "Hacker News", "guid": "hn-1",
+            "title": "Show HN: A local-first RSS reader written in Rust",
+            "link": "https://news.ycombinator.com/item?id=1", "author": "hn",
+            "summary": "SQLite + OPML + declarative scraping recipes, no cloud.",
+            "content": "<p>SQLite + OPML + declarative scraping recipes, no cloud. Feedback welcome.</p>",
+            "published_at": "2026-12-12T02:10:00Z", "fetched_at": "2026-12-12T08:05:00Z",
+            "read": false, "starred": true, "archived": false
+        },
+        {
+            "id": 103, "feed_id": 1, "feed_title": "少数派", "guid": "sspai-2",
+            "title": "本周值得关注的 8 个开源项目",
+            "link": "https://sspai.com/post/1002", "author": "Matrix",
+            "summary": "从终端工具到本地优先应用。",
+            "content": "<p>从终端工具到本地优先应用，这一周的清单偏向“能每天用”的项目。</p>",
+            "published_at": "2026-12-11T09:00:00Z", "fetched_at": "2026-12-11T10:00:00Z",
+            "read": true, "starred": false, "archived": false
+        }
+    ]))
+    .unwrap_or_default();
+
+    let folders: Vec<Folder> = serde_json::from_value(serde_json::json!([
+        { "id": 1, "name": "中文阅读", "sort": 0 },
+        { "id": 2, "name": "Tech", "sort": 1 }
+    ]))
+    .unwrap_or_default();
+
+    let mut state = State {
+        client: Client::new(BASE, "").expect("http client"),
+        base: BASE.to_string(),
+        shared: Arc::new(Mutex::new(Snapshot::default())),
+        applied: 0,
+        folders,
+        feeds,
+        items,
+        sel_feed: None,
+        sel: 0,
+        paragraphs: Vec::new(),
+        reader_item: None,
+        wake: None,
+        pending: None,
+        error: None,
+        notice: None,
+        busy: false,
+        help: false,
+        unread_only: false,
+        dark: true,
+        confirm_delete: None,
+    };
+    state.refresh_reader();
+    state
+}
+
+fn load(
+    client: &Client,
+    feed_id: Option<i64>,
+    unread_only: bool,
+) -> (Vec<Folder>, Vec<Feed>, Vec<Item>, Option<String>) {
+    let folders = client.folders().unwrap_or_default();
     let feeds = match client.feeds() {
         Ok(feeds) => feeds,
-        Err(err) => return (Vec::new(), Vec::new(), Some(err.to_string())),
+        Err(err) => return (folders, Vec::new(), Vec::new(), Some(err.to_string())),
     };
     let filter = ItemFilter {
         feed_id,
+        unread: unread_only.then_some(true),
         limit: Some(200),
         ..Default::default()
     };
     match client.items(&filter) {
-        Ok(items) => (feeds, items, None),
-        Err(err) => (feeds, Vec::new(), Some(err.to_string())),
+        Ok(items) => (folders, feeds, items, None),
+        Err(err) => (folders, feeds, Vec::new(), Some(err.to_string())),
     }
 }
 
 fn publish(
     shared: &Arc<Mutex<Snapshot>>,
+    folders: Vec<Folder>,
     feeds: Vec<Feed>,
     items: Vec<Item>,
     error: Option<String>,
@@ -179,6 +286,7 @@ fn publish(
 ) {
     if let Ok(mut snapshot) = shared.lock() {
         snapshot.rev += 1;
+        snapshot.folders = folders;
         snapshot.feeds = feeds;
         snapshot.items = items;
         snapshot.error = error;
@@ -194,11 +302,12 @@ fn spawn_action(state: &State, action: Action) {
     let shared = state.shared.clone();
     let wake = state.wake.clone();
     let current_feed = state.sel_feed;
+    let unread_only = state.unread_only;
 
     std::thread::spawn(move || match action {
         Action::Reload(feed) => {
-            let (feeds, items, error) = load(&client, feed);
-            publish(&shared, feeds, items, error, None, &wake);
+            let (folders, feeds, items, error) = load(&client, feed, unread_only);
+            publish(&shared, folders, feeds, items, error, None, &wake);
         }
         Action::Refresh(scope) => {
             if let Some(id) = scope {
@@ -208,9 +317,11 @@ fn spawn_action(state: &State, action: Action) {
                     let _ = client.refresh_feed(feed.id);
                 }
             }
-            let (feeds, items, error) = load(&client, scope.or(current_feed));
+            let (folders, feeds, items, error) =
+                load(&client, scope.or(current_feed), unread_only);
             publish(
                 &shared,
+                folders,
                 feeds,
                 items,
                 error,
@@ -223,9 +334,10 @@ fn spawn_action(state: &State, action: Action) {
             ..Default::default()
         }) {
             Ok(feed) => {
-                let (feeds, items, error) = load(&client, current_feed);
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
                 publish(
                     &shared,
+                    folders,
                     feeds,
                     items,
                     error,
@@ -234,9 +346,11 @@ fn spawn_action(state: &State, action: Action) {
                 );
             }
             Err(err) => {
-                let (feeds, items, error) = load(&client, current_feed);
+                log_line(&format!("subscribe {url}: {err}"));
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
                 publish(
                     &shared,
+                    folders,
                     feeds,
                     items,
                     error.or(Some(format!("订阅失败：{err}"))),
@@ -252,9 +366,10 @@ fn spawn_action(state: &State, action: Action) {
             } else {
                 current_feed
             };
-            let (feeds, items, error) = load(&client, filter);
+            let (folders, feeds, items, error) = load(&client, filter, unread_only);
             publish(
                 &shared,
+                folders,
                 feeds,
                 items,
                 error,
@@ -270,9 +385,10 @@ fn spawn_action(state: &State, action: Action) {
                     let _ = client.mark_feed_read(feed.id);
                 }
             }
-            let (feeds, items, error) = load(&client, current_feed);
+            let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
             publish(
                 &shared,
+                folders,
                 feeds,
                 items,
                 error,
@@ -298,9 +414,10 @@ fn spawn_action(state: &State, action: Action) {
                     ..Default::default()
                 },
             );
-            let (feeds, items, error) = load(&client, current_feed);
+            let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
             publish(
                 &shared,
+                folders,
                 feeds,
                 items,
                 error,
@@ -315,10 +432,28 @@ fn spawn_action(state: &State, action: Action) {
     });
 }
 
+fn log_line(message: &str) {
+    use std::io::Write;
+    let path = suba_core::default_data_dir().join("ui.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(
+            file,
+            "{} {}",
+            chrono::Local::now().format("%Y-%m-%dT%H:%M:%S"),
+            message
+        );
+    }
+}
+
 fn ensure_server() {
     if probe() {
         return;
     }
+    log_line("starting local API on 127.0.0.1:7788");
     let data_dir = suba_core::default_data_dir();
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -327,6 +462,7 @@ fn ensure_server() {
         {
             Ok(runtime) => runtime,
             Err(err) => {
+                log_line(&format!("build runtime: {err}"));
                 eprintln!("suba-ui: build runtime: {err}");
                 return;
             }
@@ -336,10 +472,14 @@ fn ensure_server() {
                 Ok(core) => {
                     suba_core::scheduler::spawn(core.clone());
                     if let Err(err) = suba_api::serve(core, "127.0.0.1:7788").await {
+                        log_line(&format!("serve: {err}"));
                         eprintln!("suba-ui: serve: {err}");
                     }
                 }
-                Err(err) => eprintln!("suba-ui: open core: {err}"),
+                Err(err) => {
+                    log_line(&format!("open core: {err}"));
+                    eprintln!("suba-ui: open core: {err}");
+                }
             }
         });
     });
@@ -369,6 +509,7 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
     if let Ok(snapshot) = state.shared.lock() {
         if snapshot.rev > state.applied {
             state.applied = snapshot.rev;
+            state.folders = snapshot.folders.clone();
             state.feeds = snapshot.feeds.clone();
             state.items = snapshot.items.clone();
             state.error = snapshot.error.clone();
@@ -550,6 +691,20 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             state.pending = Some(Action::MarkAllRead(state.sel_feed));
             true
         }
+        "u" => {
+            state.unread_only = !state.unread_only;
+            state.notice = Some(if state.unread_only {
+                "只看未读".to_string()
+            } else {
+                "显示全部文章".to_string()
+            });
+            state.pending = Some(Action::Reload(state.sel_feed));
+            true
+        }
+        "t" => {
+            state.dark = !state.dark;
+            true
+        }
         "?" | "h" => {
             state.help = true;
             true
@@ -562,18 +717,53 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn view(state: &State, _cx: &mut Cx<State>) -> El {
-    let theme = tok::theme(true);
-    let accent = tok::accent(0, true);
+    let theme = tok::theme(state.dark);
+    let accent = tok::accent(0, state.dark);
 
     let footer = match (&state.error, &state.notice) {
         (Some(err), _) => text(err.clone())
             .font(type_::LABEL)
-            .color(tok::accent(2, true)),
+            .color(tok::accent(2, state.dark)),
         (None, Some(notice)) => text(notice.clone()).font(type_::LABEL).color(theme.text_secondary),
-        (None, None) => text(format!("v{VERSION}  ·  a 订阅  ? 帮助"))
+        (None, None) => text(format!("v{VERSION}  ·  a 订阅  ·  u 未读  ·  ? 帮助"))
             .font(type_::LABEL)
             .color(theme.text_secondary),
     };
+
+    let mut nav: Vec<El> = Vec::new();
+    for folder in &state.folders {
+        let members: Vec<&Feed> = state
+            .feeds
+            .iter()
+            .filter(|feed| feed.folder_id == Some(folder.id))
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        nav.push(
+            text(folder.name.clone())
+                .font(type_::SECTION)
+                .color(theme.text_secondary),
+        );
+        for feed in members {
+            nav.push(feed_row(
+                state,
+                Some(feed.id),
+                feed.title.as_str(),
+                feed.unread,
+                theme,
+            ));
+        }
+    }
+    for feed in state.feeds.iter().filter(|feed| feed.folder_id.is_none()) {
+        nav.push(feed_row(
+            state,
+            Some(feed.id),
+            feed.title.as_str(),
+            feed.unread,
+            theme,
+        ));
+    }
 
     let sidebar = col()
         .w(232.0)
@@ -600,15 +790,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
             state.feeds.iter().map(|feed| feed.unread).sum(),
             theme,
         ))
-        .children(state.feeds.iter().map(|feed| {
-            feed_row(
-                state,
-                Some(feed.id),
-                feed.title.as_str(),
-                feed.unread,
-                theme,
-            )
-        }))
+        .children(nav)
         .child(el().grow(1.0))
         .child(el().w_full().h(1.0).fill(theme.separator))
         .child(footer);
@@ -626,6 +808,8 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
         .child(
             text(if state.busy {
                 "刷新中…".to_string()
+            } else if state.unread_only {
+                format!("未读 · {} 篇", state.items.len())
             } else {
                 format!("{} 篇", state.items.len())
             })
@@ -669,7 +853,9 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
                         .font(type_::LABEL)
                         .color(theme.text_secondary),
                 );
-            if !item.read {
+            if item.starred {
+                entry = entry.child(text("★ 星标").font(type_::LABEL).color(accent));
+            } else if !item.read {
                 entry = entry.child(text("未读").font(type_::LABEL).color(accent));
             }
             entry.on_press(move |s: &mut State| {
@@ -764,6 +950,8 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
         ("o", "在浏览器打开原文"),
         ("r", "刷新当前源（未选源则全部）"),
         ("A", "当前源全部已读"),
+        ("u", "只看未读 / 显示全部"),
+        ("t", "切换深色 / 浅色"),
         ("x x", "删除当前订阅源（按两次）"),
         ("? / h", "显示 / 关闭本帮助"),
         ("Esc", "关闭提示"),
@@ -862,6 +1050,9 @@ fn main() {
         }),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("suba", (1180.0, 760.0), State::init, view)
+        ..AppSpec {
+            min_size: Some((900.0, 600.0)),
+            ..AppSpec::new("suba", (1180.0, 760.0), State::init, view)
+        }
     });
 }
