@@ -30,7 +30,6 @@ scraper = "0.24"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "signal", "net", "io-util"] }
 tower-http = { version = "0.6", features = ["trace", "compression-gzip", "cors"] }
 tracing = "0.1"

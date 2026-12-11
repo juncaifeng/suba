@@ -55,7 +55,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag --prerelease --title "dev builds (rolling)" --notes $notes
           } else {
-            gh release edit $tag --prerelease --title "dev builds (rolling)" --notes $notes
+            gh release edit $tag --prerelease --title "dev builds (rolling)" --notes $notes --target $env:GITHUB_SHA
           }
           Get-ChildItem dist -File | ForEach-Object {
             gh release upload $tag $_.FullName --clobber
