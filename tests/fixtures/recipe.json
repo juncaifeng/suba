@@ -1,0 +1,15 @@
+{
+  "id": "local-demo",
+  "title": "Local demo",
+  "description": "Fixture recipe for the CI smoke test",
+  "version": 1,
+  "match": ["127.0.0.1", "localhost"],
+  "tags": ["fixture"],
+  "list": { "selector": "article.post" },
+  "fields": {
+    "title": { "selector": "h2 a" },
+    "link": { "selector": "h2 a", "attr": "href", "abs": true },
+    "guid": { "selector": "h2 a", "attr": "href", "abs": true },
+    "content": { "selector": ".summary" }
+  }
+}

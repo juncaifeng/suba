@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "local-demo",
+      "title": "Local demo",
+      "description": "Fixture recipe for the CI smoke test",
+      "version": 1,
+      "url": "recipe.json",
+      "sha256": "32ccfdd1292f717c4b6010a1bdb3bf0ed81d8dc637dc62fdfe5db2a05d8f86d2",
+      "match": ["127.0.0.1", "localhost"],
+      "tags": ["fixture"],
+      "author": "suba"
+    }
+  ]
+}

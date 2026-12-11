@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>suba fixture feed</title>
+    <link>http://127.0.0.1:8808/</link>
+    <description>offline fixture</description>
+    <item>
+      <title>Fixture one</title>
+      <link>http://127.0.0.1:8808/one</link>
+      <guid>fixture-one</guid>
+      <description>first fixture item</description>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Fixture two</title>
+      <link>http://127.0.0.1:8808/two</link>
+      <guid>fixture-two</guid>
+      <description>second fixture item</description>
+      <pubDate>Fri, 11 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

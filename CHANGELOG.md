@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1 — 2026-12-12
+
+- 发布包附带 `THIRD_PARTY_NOTICES.md`（Rune / Inter / SQLite 等许可说明）。
+- 新增 `smoke` workflow：在 Windows runner 上对真实站点（HN / 阮一峰 / 少数派）做订阅与抓取冒烟。
+- README：发布包优先的快速开始、SmartScreen 说明；UI 底部不再显示版本号（帮助页显示）。
+
 ## v0.2.0 — 2026-12-12
 
 ### 新增

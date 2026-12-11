@@ -731,7 +731,7 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
             .font(type_::LABEL)
             .color(tok::accent(2, state.dark)),
         (None, Some(notice)) => text(notice.clone()).font(type_::LABEL).color(theme.text_secondary),
-        (None, None) => text(format!("v{VERSION}  ·  a 订阅  ·  u 未读  ·  ? 帮助"))
+        (None, None) => text("a 订阅  ·  u 未读  ·  ? 帮助")
             .font(type_::LABEL)
             .color(theme.text_secondary),
     };
@@ -974,7 +974,7 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
             .w_full()
             .font(TextStyle::new(22.0, 600.0))
             .color(theme.text),
-        text(format!("API: {base}"))
+        text(format!("suba v{VERSION}  ·  API: {base}"))
             .wrap()
             .w_full()
             .font(type_::LABEL)

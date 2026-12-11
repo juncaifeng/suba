@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  live-feeds:
+  end-to-end:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,35 +21,58 @@ jobs:
       - name: Build CLI
         run: cargo build --profile release-quick -p suba-cli
 
-      - name: Live feeds smoke test
+      - name: Offline end-to-end (feed + recipe market + OPML + read state)
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Continue"
+          $ErrorActionPreference = "Stop"
           $data = Join-Path $env:RUNNER_TEMP "suba-smoke"
           Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+          $fixtures = Join-Path (Get-Location) "tests/fixtures"
           $exe = Join-Path (Get-Location) "target/release-quick/suba.exe"
+          $opml = Join-Path $env:RUNNER_TEMP "subscriptions.opml"
+
+          $fixtureServer = Start-Process python -ArgumentList @("-m", "http.server", "8808", "--bind", "127.0.0.1", "--directory", $fixtures) -PassThru -NoNewWindow
           $env:SUBA_DATA = $data
+          $env:SUBA_MARKET_URL = "http://127.0.0.1:8808/manifest.json"
           $server = Start-Process -FilePath $exe -ArgumentList @("serve", "--addr", "127.0.0.1:7799", "--data", $data) -PassThru -NoNewWindow
           try {
             $env:SUBA_URL = "http://127.0.0.1:7799"
             for ($i = 0; $i -lt 40; $i++) {
               try { Invoke-RestMethod "$env:SUBA_URL/health" | Out-Null; break } catch { Start-Sleep -Milliseconds 250 }
             }
-            $feeds = @(
-              "https://news.ycombinator.com/rss",
-              "https://www.ruanyifeng.com/blog/atom.xml",
-              "https://sspai.com/feed"
-            )
-            foreach ($url in $feeds) {
-              Write-Host "== add $url"
-              & $exe add $url
-              Write-Host "add exit=$LASTEXITCODE"
-            }
-            & $exe refresh
-            & $exe ls --limit 12
+            Invoke-WebRequest "http://127.0.0.1:8808/feed.xml" | Out-Null
+
+            Write-Host "== add RSS fixture"
+            & $exe add "http://127.0.0.1:8808/feed.xml" --title "Fixture feed" --folder "Fixtures"
+            if ($LASTEXITCODE -ne 0) { throw "add RSS failed" }
+
+            Write-Host "== install recipe from local market"
+            & $exe market install local-demo
+            if ($LASTEXITCODE -ne 0) { throw "market install failed" }
+
+            Write-Host "== add HTML page via recipe"
+            & $exe add "http://127.0.0.1:8808/" --recipe local-demo --title "Fixture site"
+            if ($LASTEXITCODE -ne 0) { throw "recipe add failed" }
+
+            $items = & $exe ls --json | ConvertFrom-Json
+            Write-Host "items=$($items.Count)"
+            if ($items.Count -lt 4) { throw "expected 4 items, got $($items.Count)" }
+
+            Write-Host "== OPML round-trip"
+            & $exe export $opml
+            & $exe import $opml
+            if ($LASTEXITCODE -ne 0) { throw "OPML import failed" }
+
             $stats = & $exe stats --json | ConvertFrom-Json
-            Write-Host "items=$($stats.items) unread=$($stats.unread) feeds=$($stats.feeds)"
-            if ($stats.items -lt 1) { throw "no items collected from live feeds" }
+            Write-Host "feeds=$($stats.feeds) items=$($stats.items) unread=$($stats.unread)"
+            if ($stats.feeds -ne 2) { throw "expected 2 feeds, got $($stats.feeds)" }
+
+            Write-Host "== mark all read"
+            & $exe readall
+            $stats = & $exe stats --json | ConvertFrom-Json
+            if ($stats.unread -ne 0) { throw "unread should be 0, got $($stats.unread)" }
+            Write-Host "OK feeds=$($stats.feeds) items=$($stats.items) unread=$($stats.unread)"
           } finally {
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $fixtureServer.Id -Force -ErrorAction SilentlyContinue
           }

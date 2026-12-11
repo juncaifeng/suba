@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use reqwest::blocking::{Client as HttpClient, RequestBuilder, Response};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -74,8 +74,7 @@ impl Client {
     fn json<T: DeserializeOwned>(&self, resp: Response) -> Result<T> {
         let status = resp.status();
         if !status.is_success() {
-            let body = resp.text().unwrap_or_default();
-            bail!("HTTP {status}: {body}");
+            return Err(http_error(status, resp));
         }
         resp.json::<T>().context("decode response")
     }
@@ -83,8 +82,7 @@ impl Client {
     fn text(&self, resp: Response) -> Result<String> {
         let status = resp.status();
         if !status.is_success() {
-            let body = resp.text().unwrap_or_default();
-            bail!("HTTP {status}: {body}");
+            return Err(http_error(status, resp));
         }
         Ok(resp.text()?)
     }
@@ -92,8 +90,7 @@ impl Client {
     fn ok(&self, resp: Response) -> Result<()> {
         let status = resp.status();
         if !status.is_success() {
-            let body = resp.text().unwrap_or_default();
-            bail!("HTTP {status}: {body}");
+            return Err(http_error(status, resp));
         }
         Ok(())
     }
@@ -205,6 +202,25 @@ impl Client {
     pub fn discover(&self, url: &str) -> Result<Vec<Discovered>> {
         self.json(self.post("/api/v1/discover").json(&serde_json::json!({ "url": url })).send()?)
     }
+}
+
+/// A readable error instead of dumping a whole HTML error page into the terminal.
+fn http_error(status: reqwest::StatusCode, resp: Response) -> anyhow::Error {
+    let body = resp.text().unwrap_or_default();
+    let text = if body.trim_start().starts_with('<') {
+        suba_core::util::html_to_text(&body)
+    } else {
+        body
+    };
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut message: String = one_line.chars().take(240).collect();
+    if one_line.chars().count() > 240 {
+        message.push('…');
+    }
+    if message.is_empty() {
+        message = "(empty response)".to_string();
+    }
+    anyhow::anyhow!("HTTP {status}: {message}")
 }
 
 fn items_path(filter: &ItemFilter) -> String {
