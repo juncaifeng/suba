@@ -2,12 +2,12 @@
 
 use anyhow::{anyhow, Result};
 use scraper::{Html, Selector};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::recipe::{self, Recipe};
 use crate::util::{host_of, absolutize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Discovered {
     pub url: String,
     pub title: String,

@@ -62,7 +62,7 @@ pub fn load_token(data_dir: &FsPath) -> anyhow::Result<String> {
         }
     }
     let mut buf = [0u8; 32];
-    getrandom::getrandom(&mut buf)?;
+    getrandom::getrandom(&mut buf).map_err(|e| anyhow::anyhow!("getrandom: {e}"))?;
     let token: String = buf.iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(&path, &token)?;
     Ok(token)

@@ -37,7 +37,7 @@ pub struct Feed {
     pub last_modified: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NewFeed {
     pub url: String,
     #[serde(default)]
@@ -76,7 +76,7 @@ pub struct Item {
     pub archived: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ItemFilter {
     #[serde(default)]
     pub feed_id: Option<i64>,
@@ -96,7 +96,7 @@ pub struct ItemFilter {
     pub offset: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ItemPatch {
     #[serde(default)]
     pub read: Option<bool>,
@@ -106,7 +106,7 @@ pub struct ItemPatch {
     pub archived: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FeedPatch {
     #[serde(default)]
     pub title: Option<String>,
