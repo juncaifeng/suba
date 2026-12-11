@@ -52,33 +52,42 @@ pub async fn discover(
         Ok(resp) => resp.text().await.unwrap_or_default(),
         Err(_) => String::new(),
     };
-    let doc = Html::parse_document(&body);
-    let link_sel = Selector::parse("link[rel~=\"alternate\"]").expect("static selector");
-
-    for el in doc.select(&link_sel) {
-        let kind_attr = el.value().attr("type").unwrap_or("").to_ascii_lowercase();
-        if !(kind_attr.contains("rss")
-            || kind_attr.contains("atom")
-            || kind_attr.contains("json"))
-        {
-            continue;
-        }
-        if let Some(href) = el.value().attr("href") {
-            let url = absolutize(&input, href);
-            if let Some(kind) = probe(client, &url).await {
-                let title = el.value().attr("title").unwrap_or("").to_string();
-                found.push(Discovered {
-                    url,
-                    title: if title.is_empty() {
-                        host.clone()
-                    } else {
-                        title
-                    },
-                    kind: kind.to_string(),
-                    site_url: Some(input.clone()),
-                    recipe_id: None,
-                });
+    // scraper::Html is not Send (tendril), so never hold it across an await.
+    let links: Vec<(String, String)> = {
+        let doc = Html::parse_document(&body);
+        let link_sel = Selector::parse("link[rel~=\"alternate\"]").expect("static selector");
+        let mut links = Vec::new();
+        for el in doc.select(&link_sel) {
+            let kind_attr = el.value().attr("type").unwrap_or("").to_ascii_lowercase();
+            if !(kind_attr.contains("rss")
+                || kind_attr.contains("atom")
+                || kind_attr.contains("json"))
+            {
+                continue;
             }
+            if let Some(href) = el.value().attr("href") {
+                links.push((
+                    absolutize(&input, href),
+                    el.value().attr("title").unwrap_or("").to_string(),
+                ));
+            }
+        }
+        links
+    };
+
+    for (url, title) in links {
+        if let Some(kind) = probe(client, &url).await {
+            found.push(Discovered {
+                url,
+                title: if title.is_empty() {
+                    host.clone()
+                } else {
+                    title
+                },
+                kind: kind.to_string(),
+                site_url: Some(input.clone()),
+                recipe_id: None,
+            });
         }
     }
 
