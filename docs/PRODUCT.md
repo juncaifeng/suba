@@ -51,6 +51,8 @@
 - [x] `ci` 绿：check + clippy + test（含 API 鉴权、RSS 真实 HTTP 解析、store/OPML/recipe）。
 - [x] `dev` 滚动预发布可在 Windows 上构建出 `suba.exe` + `suba-ui.exe`。
 - [x] `v*.*.*` tag 产出带 sha256 的 Release。
+- [x] `smoke` 确定性端到端：本地 fixture 上 RSS + recipe 市场（sha256）+ OPML 往返 + 已读状态。
+- [ ] 真实站点冒烟：GitHub runner 出口访问 HN/少数派/阮一峰被站点或中间层拦截，需在本地网络人工验证。
 - [x] 无本地构建依赖；所有制品来自 GitHub Actions。
 - [x] UI 视觉验收：headless 截图（`snapshot` workflow）已检查：分组、未读、换行、星标。
 - [ ] UI 在真实 Windows 桌面的交互验收（滚轮、点击、剪贴板、打开浏览器）。

@@ -10,8 +10,8 @@ use suba_core::util::html_to_text;
 #[command(name = "suba", version, about = "订阅采集与阅读：HTTP API + CLI 统一")]
 struct Cli {
     /// 服务端地址（默认 http://127.0.0.1:7788）
-    #[arg(long, global = true, env = "SUBA_URL")]
-    url: Option<String>,
+    #[arg(long = "url", global = true, env = "SUBA_URL")]
+    server: Option<String>,
     /// API token（默认读取数据目录下的 token 文件）
     #[arg(long, global = true, env = "SUBA_TOKEN")]
     token: Option<String>,
@@ -142,7 +142,7 @@ fn main() -> Result<()> {
         Command::Serve { addr, data } => serve(addr, data),
         Command::Ui => launch_ui(),
         cmd => {
-            let client = client_from(cli.url, cli.token)?;
+            let client = client_from(cli.server, cli.token)?;
             run(&client, cmd, cli.json)
         }
     }
