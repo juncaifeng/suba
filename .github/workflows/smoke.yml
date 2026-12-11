@@ -1,0 +1,55 @@
+name: smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-feeds:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Build CLI
+        run: cargo build --profile release-quick -p suba-cli
+
+      - name: Live feeds smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $data = Join-Path $env:RUNNER_TEMP "suba-smoke"
+          Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+          $exe = Join-Path (Get-Location) "target/release-quick/suba.exe"
+          $env:SUBA_DATA = $data
+          $server = Start-Process -FilePath $exe -ArgumentList @("serve", "--addr", "127.0.0.1:7799", "--data", $data) -PassThru -NoNewWindow
+          try {
+            $env:SUBA_URL = "http://127.0.0.1:7799"
+            for ($i = 0; $i -lt 40; $i++) {
+              try { Invoke-RestMethod "$env:SUBA_URL/health" | Out-Null; break } catch { Start-Sleep -Milliseconds 250 }
+            }
+            $feeds = @(
+              "https://news.ycombinator.com/rss",
+              "https://www.ruanyifeng.com/blog/atom.xml",
+              "https://sspai.com/feed"
+            )
+            foreach ($url in $feeds) {
+              Write-Host "== add $url"
+              & $exe add $url
+              Write-Host "add exit=$LASTEXITCODE"
+            }
+            & $exe refresh
+            & $exe ls --limit 12
+            $stats = & $exe stats --json | ConvertFrom-Json
+            Write-Host "items=$($stats.items) unread=$($stats.unread) feeds=$($stats.feeds)"
+            if ($stats.items -lt 1) { throw "no items collected from live feeds" }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }

@@ -18,6 +18,15 @@
 
 ## 快速开始
 
+### 用发布包（推荐）
+
+1. 从 [Releases](https://github.com/juncaifeng/suba/releases) 下载 `suba-v*-windows-x64.zip` 并解压。
+2. 运行 `suba.exe ui`，或直接双击 `suba-ui.exe`。
+
+> 构建未做代码签名，Windows SmartScreen 可能提示；选择“更多信息 → 仍要运行”。
+
+### 从源码
+
 ```bash
 cargo run -p suba-cli -- serve          # 默认 127.0.0.1:7788，数据在 ~/.suba
 cargo run -p suba-cli -- add https://sspai.com

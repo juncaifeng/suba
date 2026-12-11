@@ -16,7 +16,7 @@ if (Test-Path "$ProfileDir/suba-ui.exe") {
     Write-Host "suba-ui.exe not built, packaging CLI only"
 }
 
-Copy-Item README.md, LICENSE, CHANGELOG.md $out
+Copy-Item README.md, LICENSE, CHANGELOG.md, THIRD_PARTY_NOTICES.md $out
 Copy-Item recipes $out -Recurse
 
 $zip = "dist/$Name.zip"
