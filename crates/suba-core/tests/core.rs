@@ -241,6 +241,78 @@ async fn json_api_uses_its_recipe_instead_of_being_parsed_as_a_feed() {
 }
 
 #[tokio::test]
+async fn fetch_fulltext_caches_the_article_body() {
+    use std::io::{Read, Write};
+
+    let dir = temp_dir();
+    let core = suba_core::Core::open(&dir).unwrap();
+
+    let body = r#"<html><body>
+        <nav><p>Home About Sign in and other navigation links</p></nav>
+        <article>
+          <h1>Full text fixture</h1>
+          <p>The feed only carried a teaser, so the reader must fetch the linked page and keep the
+             article paragraphs in the local store for reading offline.</p>
+          <img src="/hero.png" width="900" height="500">
+          <p>This second paragraph exists mainly to exceed the extraction threshold and to check
+             that relative image URLs are resolved against the article URL.</p>
+          <p>Third paragraph: the original page also contains navigation and footer text which the
+             extractor must ignore; only the article container is kept.</p>
+        </article>
+        <footer><p>Footer boilerplate that must never show up in the reader.</p></footer>
+    </body></html>"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let feed_id = core
+        .store
+        .ensure_feed("https://example.test/feed", Some("Fixture"), None, None, None, None)
+        .unwrap();
+    let item = suba_core::model::NewItem {
+        guid: "fulltext-1".into(),
+        title: "Full text fixture".into(),
+        link: format!("http://{addr}/essay"),
+        author: String::new(),
+        summary: "teaser".into(),
+        content: "Read on Example".into(),
+        published_at: None,
+    };
+    core.store.insert_items(feed_id, &[item], 0).unwrap();
+    let id = core
+        .store
+        .list_items(&suba_core::model::ItemFilter {
+            feed_id: Some(feed_id),
+            ..Default::default()
+        })
+        .unwrap()[0]
+        .id;
+
+    let fetched = suba_core::ops::fetch_fulltext(&core, id).await.unwrap();
+    assert!(fetched.content.contains("article paragraphs"));
+    assert!(fetched.content.contains(&format!("http://{addr}/hero.png")));
+    assert!(!fetched.content.contains("Sign in"));
+    assert!(!fetched.content.contains("boilerplate"));
+
+    let stored = core.store.get_item(id).unwrap();
+    assert_eq!(stored.content, fetched.content, "the body must be cached");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn failed_refresh_keeps_last_success_and_records_the_reason() {
     use std::io::{Read, Write};
 

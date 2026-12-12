@@ -60,6 +60,8 @@ enum Command {
     },
     /// 阅读一篇文章
     Read { id: i64 },
+    /// 抓取原文全文并写回文章
+    Fulltext { id: i64 },
     /// 搜索文章
     Search { q: String },
     /// 刷新订阅（不带 id 则全部刷新）
@@ -334,6 +336,15 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
                         item.feed_title
                     );
                 }
+            }
+        }
+        Command::Fulltext { id } => {
+            let item = client.fetch_fulltext(id)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&item)?);
+            } else {
+                println!("{}\n", item.title);
+                println!("{}", html_to_text(&item.content));
             }
         }
         Command::Refresh { id } => match id {

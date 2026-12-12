@@ -153,6 +153,10 @@ impl Client {
         self.json(self.get(&format!("/api/v1/items/{id}")).send()?)
     }
 
+    pub fn fetch_fulltext(&self, id: i64) -> Result<Item> {
+        self.json(self.post(&format!("/items/{id}/fulltext")).send()?)
+    }
+
     pub fn patch_item(&self, id: i64, body: &ItemPatch) -> Result<Item> {
         self.json(self.patch(&format!("/api/v1/items/{id}")).json(body).send()?)
     }

@@ -5,6 +5,7 @@
 pub mod discovery;
 pub mod events;
 pub mod feed;
+pub mod fulltext;
 pub mod market;
 pub mod model;
 pub mod opml;

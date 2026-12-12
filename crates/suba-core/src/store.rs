@@ -506,6 +506,15 @@ impl Store {
         Ok(())
     }
 
+    /// Replaces an item body after full-text extraction; the summary and metadata stay put.
+    pub fn set_item_content(&self, id: i64, content: &str) -> Result<()> {
+        self.conn().execute(
+            "UPDATE items SET content = ?1 WHERE id = ?2",
+            params![content, id],
+        )?;
+        Ok(())
+    }
+
     pub fn mark_feed_read(&self, feed_id: i64) -> Result<usize> {
         Ok(self.conn().execute(
             "UPDATE items SET read = 1 WHERE feed_id = ?1 AND read = 0",

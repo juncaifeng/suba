@@ -93,6 +93,7 @@ pub fn router(core: Arc<Core>, token: Arc<String>) -> Router {
         .route("/folders/{id}", delete(delete_folder))
         .route("/items", get(list_items))
         .route("/items/{id}", get(get_item).patch(patch_item))
+        .route("/items/{id}/fulltext", post(fetch_fulltext))
         .route("/search", get(search))
         .route("/opml", get(export_opml).post(import_opml))
         .route("/recipes", get(list_recipes))
@@ -247,6 +248,13 @@ async fn list_items(
     Query(filter): Query<ItemFilter>,
 ) -> ApiResult<Json<Vec<Item>>> {
     Ok(Json(state.core.store.list_items(&filter)?))
+}
+
+async fn fetch_fulltext(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Item>> {
+    Ok(Json(ops::fetch_fulltext(&state.core, id).await?))
 }
 
 async fn get_item(State(state): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Item>> {

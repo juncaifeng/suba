@@ -1,7 +1,8 @@
 use anyhow::{anyhow, Context, Result};
 
 use crate::feed::{self, FetchStatus};
-use crate::model::{Feed, NewFeed};
+use crate::fulltext;
+use crate::model::{Feed, Item, NewFeed};
 use crate::recipe;
 use crate::{discovery, market, opml, Event};
 use crate::Core;
@@ -90,12 +91,29 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
 /// Persist the failure so the source stays marked (the sidebar "!") and the reason survives
 /// the toast. The original error still wins if recording it fails.
 fn record_fetch_error(core: &Core, id: i64, err: &anyhow::Error) {
-    if core.store.set_fetch_error(id, &format!("{err:#}")).is_ok() {
-        let _ = core.events.send(Event::FeedUpdated {
+    let message = format!("{err:#}");
+    if core.store.set_fetch_error(id, &message).is_ok() {
+        let _ = core.events.send(Event::FeedFailed {
             feed_id: id,
-            new_items: 0,
+            error: message,
         });
     }
+}
+
+/// Fetches the original article and caches its readable body in the item.
+pub async fn fetch_fulltext(core: &Core, item_id: i64) -> Result<Item> {
+    let item = core.store.get_item(item_id)?;
+    let link = item.link.trim();
+    if !(link.starts_with("http://") || link.starts_with("https://")) {
+        return Err(anyhow!("这篇文章没有可用于抓取全文的原文链接"));
+    }
+    let page = fulltext::fetch(&core.http, link).await?;
+    let extracted = fulltext::extract(&page, link).ok_or_else(|| {
+        anyhow!("未能从原文页面提取正文（可能是脚本渲染的页面）；可以先按 o 在浏览器打开")
+    })?;
+    core.store.set_item_content(item_id, &extracted.html)?;
+    let _ = core.events.send(Event::ItemUpdated { item_id });
+    core.store.get_item(item_id)
 }
 
 pub async fn add_url(
