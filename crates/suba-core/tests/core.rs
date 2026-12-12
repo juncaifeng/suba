@@ -108,3 +108,33 @@ fn recipe_extracts_absolute_links() {
     assert_eq!(items[1].link, "https://other.test/b");
     assert_eq!(items[0].author, "Ada");
 }
+
+#[test]
+fn recipe_extracts_json_api() {
+    let page = recipe::Fetched {
+        body: r#"{"items":[
+            {"name":"Alpha","url":"https://api.test/a","desc":"first"},
+            {"name":"Beta","url":"https://api.test/b","desc":"second"}
+        ]}"#
+        .into(),
+        content_type: "application/json".into(),
+        final_url: "https://api.test/".into(),
+    };
+    let recipe: recipe::Recipe = serde_json::from_value(serde_json::json!({
+        "id": "json-demo",
+        "title": "JSON demo",
+        "list": { "selector": "", "json_path": "items" },
+        "fields": {
+            "title": { "json": "name" },
+            "link": { "json": "url" },
+            "content": { "json": "desc" }
+        }
+    }))
+    .unwrap();
+
+    let items = recipe::collect_json(&recipe, &page).unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].title, "Alpha");
+    assert_eq!(items[0].link, "https://api.test/a");
+    assert_eq!(items[1].content, "second");
+}

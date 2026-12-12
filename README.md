@@ -135,7 +135,18 @@ POST       /discover       GET /stats       GET /events (SSE)
 | push 到 `main` | 滚动预发布 **dev builds (rolling)**（tag `dev`，每次覆盖） |
 | push tag `v0.*.*` | 正式 Release（`suba-<tag>-windows-x64.zip`） |
 
+另有 `smoke`（本地 fixture 端到端）与 `snapshot`（headless 截图）两个手动 workflow。
+发布步骤与回滚见 [docs/RELEASING.md](docs/RELEASING.md)。
+
 制品包含 `suba.exe`、可选的 `suba-ui.exe`、`recipes/`、README、LICENSE 与 `.sha256`。
+
+## 常见问题
+
+- **双击没反应 / 白屏**：看 `%USERPROFILE%\.suba\ui.log`；若 7788 已被 `suba serve` 占用，UI 会直接复用。
+- **CLI 报 401**：CLI 与服务端的 `SUBA_DATA` 不一致；用同一个数据目录，或显式设置 `SUBA_TOKEN`。
+- **SmartScreen 提示**：构建未签名，选择“更多信息 → 仍要运行”。
+- **清空数据**：退出程序后删除 `%USERPROFILE%\.suba`。
+- **某个站点加不上**：先 `suba discover <url>`；没有 Feed 就安装/编写 recipe。
 
 ## 数据与隐私
 
