@@ -51,6 +51,12 @@ Get-Content dist/suba-v0.2.1-windows-x64.zip.sha256
 
 两者应一致。
 
+正式版还带有 GitHub 的构建来源证明（provenance）：
+
+```bash
+gh attestation verify suba-v0.3.4-windows-x64.zip --repo juncaifeng/suba
+```
+
 ## 回滚
 
 - 预发布：重新跑 `release-dev`，或用 `gh release upload dev <old-zip> --clobber`。
