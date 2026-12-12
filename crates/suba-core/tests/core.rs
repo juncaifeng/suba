@@ -1,4 +1,4 @@
-use suba_core::model::{ItemFilter, ItemPatch, NewItem};
+use suba_core::model::{ItemFilter, ItemPatch, NewFeed, NewItem};
 use suba_core::{opml, recipe, store::Store};
 
 fn temp_dir() -> std::path::PathBuf {
