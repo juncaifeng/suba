@@ -5,7 +5,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -84,8 +83,6 @@ struct State {
     dark: bool,
     confirm_delete: Option<i64>,
     command: TextEdit,
-    focus_command: Cell<bool>,
-    focus_seq: u64,
     search_query: String,
     searching: bool,
     hover: Option<String>,
@@ -135,8 +132,6 @@ impl State {
             dark: true,
             confirm_delete: None,
             command: TextEdit::new(""),
-            focus_command: Cell::new(false),
-            focus_seq: 0,
             search_query: String::new(),
             searching: false,
             hover: None,
@@ -272,8 +267,6 @@ fn demo_state() -> State {
         dark: true,
         confirm_delete: None,
         command: TextEdit::new(""),
-        focus_command: Cell::new(false),
-        focus_seq: 0,
         search_query: String::new(),
         searching: false,
         hover: None,
@@ -787,13 +780,6 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
-    if matches!(&event.key, Key::Text(t) if t.as_str() == "/") {
-        // Remount the field under a fresh parent key: autofocus only fires on mount.
-        state.focus_command.set(true);
-        state.focus_seq += 1;
-        return true;
-    }
-
     let key = match &event.key {
         Key::Text(t) => t.as_str(),
         _ => {
@@ -912,7 +898,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             .font(type_::LABEL)
             .color(tok::accent(2, state.dark))
     } else {
-        text("a 订阅  ·  / 搜索  ·  ? 帮助")
+        text("a 订阅  ·  ? 帮助")
             .font(type_::LABEL)
             .color(theme.text_secondary)
     };
@@ -1034,7 +1020,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         format!("{} 篇", state.items.len())
     };
 
-    let mut command_builder = TextInput::new(&state.command)
+    let command_input = TextInput::new(&state.command)
         .label("搜索文章或订阅地址")
         .placeholder("搜索文章，或粘贴站点 / Feed 地址后回车")
         .width(None)
@@ -1057,14 +1043,9 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             } else {
                 false
             }
-        });
-    if state.focus_command.replace(false) {
-        command_builder = command_builder.autofocus();
-    }
-    let command_input = col()
-        .key(format!("command-slot-{}", state.focus_seq))
-        .w_full()
-        .child(command_builder.build(&kit).key("command"));
+        })
+        .build(&kit)
+        .key("command");
 
     let list_header = col()
         .w_full()
@@ -1295,7 +1276,6 @@ fn feed_row(
 
 fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
     let rows = [
-        ("/", "聚焦顶部命令栏"),
         ("顶部输入框", "回车搜索文章，或粘贴站点 / Feed 地址订阅"),
         ("a", "从剪贴板订阅（复制站点或 Feed 链接）"),
         ("拖入 .opml", "导入 OPML 订阅（也可以拖 .xml）"),
@@ -1489,27 +1469,6 @@ mod ui_tests {
             mods: Mods::default(),
         });
         rt.frame(now);
-    }
-
-    #[test]
-    fn focus_request_remounts_and_focuses_the_command_bar() {
-        let mut rt = runtime();
-        rt.frame(0.0);
-
-        rt.state.focus_command.set(true);
-        rt.state.focus_seq += 1;
-        rt.frame(1.0 / 60.0);
-        rt.frame(2.0 / 60.0);
-
-        let focused = rt
-            .elements()
-            .into_iter()
-            .find(|element| element.focused)
-            .map(|element| element.path);
-        assert!(
-            focused.is_some(),
-            "the remounted command bar must take focus, focused={focused:?}"
-        );
     }
 
     #[test]
