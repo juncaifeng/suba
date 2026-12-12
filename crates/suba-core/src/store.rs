@@ -232,7 +232,7 @@ impl Store {
         let conn = self.conn();
         conn.execute(
             "INSERT INTO feeds(title, url, site_url, kind, recipe_id, config, folder_id, interval_min, max_items, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT(url) DO UPDATE SET
                  title = CASE WHEN ?11 THEN excluded.title ELSE feeds.title END,
                  recipe_id = COALESCE(excluded.recipe_id, feeds.recipe_id),
