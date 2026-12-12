@@ -1318,7 +1318,16 @@ fn main() {
             "Inter, Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC",
             "ui-monospace",
         ),
-        scenes: &[("default", |_| {})],
+        scenes: &[
+            ("default", |_| {}),
+            ("errors", |state: &mut State| {
+                if let Some(feed) = state.feeds.get_mut(1) {
+                    feed.last_error = Some("HTTP 503: upstream unavailable".to_string());
+                    state.sel_feed = Some(feed.id);
+                }
+                state.notice = None;
+            }),
+        ],
         setup: Some(|state, wake| {
             state.wake = Some(wake);
         }),
