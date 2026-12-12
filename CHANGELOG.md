@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1 — 2026-12-12
+
+- `suba-ui.exe` 带应用图标与版本信息（ProductName / FileDescription / 版本号）。
+- 阅读区原文链接可直接点击打开；命令栏补充无障碍名称。
+- `smoke` 增加搜索断言；`snapshot` 改用快速 `snapshot` profile（禁用 debug assert，仍启用 tooling）。
+- 真机验证：v0.2.1 发布包在 Windows 上启动、渲染、UIA 可读，点击未读文章后未读数 5 → 4。
+
 ## v0.3.0 — 2026-12-12
 
 - 桌面端顶部命令栏：一个输入框同时承担“搜索文章”和“粘贴链接订阅”，回车执行，Esc 退出搜索。

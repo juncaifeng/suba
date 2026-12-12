@@ -917,6 +917,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     };
 
     let command_input = TextInput::new(&state.command)
+        .label("搜索文章或订阅地址")
         .placeholder("搜索文章，或粘贴站点 / Feed 地址后回车")
         .width(None)
         .height(34.0)
@@ -1241,12 +1242,14 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
             .color(theme.text_secondary),
     ];
     if !item.link.is_empty() {
+        let link = item.link.clone();
         els.push(
-            text(format!("{}    （o 打开原文）", item.link))
+            text(format!("{}    （点击或按 o 打开原文）", item.link))
                 .wrap_anywhere()
                 .w_full()
                 .font(type_::LABEL)
-                .color(tok::accent(0, true)),
+                .color(tok::accent(0, true))
+                .on_press(move |_: &mut State| open_url(&link)),
         );
     }
     if state.paragraphs.is_empty() {

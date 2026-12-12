@@ -67,6 +67,11 @@ jobs:
             Write-Host "feeds=$($stats.feeds) items=$($stats.items) unread=$($stats.unread)"
             if ($stats.feeds -ne 2) { throw "expected 2 feeds, got $($stats.feeds)" }
 
+            Write-Host "== search"
+            $hits = & $exe search "Fixture" --json | ConvertFrom-Json
+            Write-Host "search hits=$($hits.Count)"
+            if ($hits.Count -lt 2) { throw "expected at least 2 search hits, got $($hits.Count)" }
+
             Write-Host "== mark all read"
             & $exe readall
             $stats = & $exe stats --json | ConvertFrom-Json
