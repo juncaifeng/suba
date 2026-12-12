@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-tag-${{ github.ref_name }}
@@ -44,6 +46,11 @@ jobs:
         with:
           name: suba-release-windows-x64
           path: dist/*
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.zip
 
       - name: Publish release
         shell: pwsh

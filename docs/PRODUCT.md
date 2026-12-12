@@ -36,7 +36,7 @@
 
 ### 4. 搬迁与备份
 
-1. `suba import subs.opml` 幂等导入，嵌套分组 → 文件夹。
+1. `suba import subs.opml` 幂等导入，嵌套分组 → 文件夹；桌面端可直接把 .opml 拖进窗口。
 2. `suba export subs.opml` 可再导入到其它阅读器。
 
 ## 非目标（本期不做）
