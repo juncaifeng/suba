@@ -1,0 +1,20 @@
+{
+  "id": "ai-official",
+  "title": "AI 官方动态",
+  "description": "DeepSeek、OpenAI、Google DeepMind 的官方发布与博客（DeepSeek 使用自定义采集 recipe）。",
+  "sources": [
+    {
+      "title": "DeepSeek 官方动态",
+      "url": "https://www.deepseek.com/news",
+      "recipe_id": "deepseek-news"
+    },
+    {
+      "title": "OpenAI News",
+      "url": "https://openai.com/news/rss.xml"
+    },
+    {
+      "title": "Google DeepMind Blog",
+      "url": "https://deepmind.google/blog/rss.xml"
+    }
+  ]
+}

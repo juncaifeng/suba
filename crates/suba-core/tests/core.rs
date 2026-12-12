@@ -241,6 +241,55 @@ async fn json_api_uses_its_recipe_instead_of_being_parsed_as_a_feed() {
 }
 
 #[tokio::test]
+async fn installs_a_preset_bundle_and_keeps_going_after_one_failure() {
+    use std::io::{Read, Write};
+
+    let dir = temp_dir();
+    let core = suba_core::Core::open(&dir).unwrap();
+
+    let rss = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Preset feed</title>
+        <item><title>Preset item</title><link>https://example.test/1</link><guid>p1</guid>
+        <description>hello</description></item></channel></rss>"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let (status, content_type, body) = if String::from_utf8_lossy(&buf).contains("/feed") {
+                ("200 OK", "application/rss+xml", rss)
+            } else {
+                ("500 Internal Server Error", "text/plain", "down")
+            };
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let preset = format!(
+        r#"{{"id":"test-bundle","title":"Test","sources":[
+            {{"title":"Good","url":"http://{addr}/feed"}},
+            {{"title":"Bad","url":"http://{addr}/down"}}
+        ]}}"#
+    );
+    std::fs::write(core.presets_dir().join("test-bundle.json"), preset).unwrap();
+
+    let result = suba_core::ops::install_preset(&core, "test-bundle")
+        .await
+        .unwrap();
+    assert_eq!(result.added, 1);
+    assert_eq!(result.failed.len(), 1);
+    assert!(result.failed[0].url.ends_with("/down"));
+    assert_eq!(core.store.list_feeds().unwrap().len(), 1);
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn fetch_fulltext_caches_the_article_body() {
     use std::io::{Read, Write};
 

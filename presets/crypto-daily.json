@@ -1,0 +1,19 @@
+{
+  "id": "crypto-daily",
+  "title": "加密媒体日报",
+  "description": "Cointelegraph、CoinDesk、Decrypt 三个主流加密媒体源。",
+  "sources": [
+    {
+      "title": "Cointelegraph",
+      "url": "https://cointelegraph.com/rss"
+    },
+    {
+      "title": "CoinDesk",
+      "url": "https://www.coindesk.com/arc/outboundfeeds/rss/"
+    },
+    {
+      "title": "Decrypt",
+      "url": "https://decrypt.co/feed"
+    }
+  ]
+}

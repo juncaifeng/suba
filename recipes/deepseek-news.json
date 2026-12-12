@@ -1,0 +1,46 @@
+{
+  "id": "deepseek-news",
+  "title": "DeepSeek 官方动态",
+  "description": "抓取 www.deepseek.com/news 的新闻列表（Next.js 渲染的静态 HTML，CSS 选择器）。",
+  "version": 1,
+  "match": [
+    "www.deepseek.com",
+    "deepseek.com"
+  ],
+  "tags": [
+    "ai",
+    "deepseek",
+    "news"
+  ],
+  "author": "suba",
+  "homepage": "https://www.deepseek.com/news",
+  "list": {
+    "selector": "a.ds-news-list-item",
+    "limit": 20
+  },
+  "fields": {
+    "title": {
+      "selector": "h3",
+      "attr": "text"
+    },
+    "link": {
+      "selector": "",
+      "attr": "href",
+      "abs": true
+    },
+    "guid": {
+      "selector": "",
+      "attr": "href",
+      "abs": true
+    },
+    "content": {
+      "selector": "p.ds-text-caption.text-ds-description",
+      "attr": "text"
+    },
+    "published": {
+      "selector": "p.ds-text-caption span.text-ds-description",
+      "attr": "text",
+      "date_format": "%Y 年 %m 月 %d 日"
+    }
+  }
+}

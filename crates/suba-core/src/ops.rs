@@ -1,10 +1,11 @@
 use anyhow::{anyhow, Context, Result};
+use serde::Serialize;
 
 use crate::feed::{self, FetchStatus};
 use crate::fulltext;
 use crate::model::{Feed, Item, NewFeed};
 use crate::recipe;
-use crate::{discovery, market, opml, Event};
+use crate::{discovery, market, opml, preset, Event};
 use crate::Core;
 
 pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
@@ -98,6 +99,43 @@ fn record_fetch_error(core: &Core, id: i64, err: &anyhow::Error) {
             error: message,
         });
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetInstall {
+    pub added: usize,
+    pub failed: Vec<PresetFailure>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetFailure {
+    pub url: String,
+    pub error: String,
+}
+
+/// Adds every source in a shipped preset. Sources are added independently so one dead site
+/// does not block the rest of the bundle.
+pub async fn install_preset(core: &Core, id: &str) -> Result<PresetInstall> {
+    let presets = preset::load_all(&core.presets_dir())?;
+    let preset = presets
+        .iter()
+        .find(|preset| preset.id == id)
+        .ok_or_else(|| anyhow!("preset {id} is not installed"))?
+        .clone();
+    let mut added = 0usize;
+    let mut failed = Vec::new();
+    for source in &preset.sources {
+        let title = (!source.title.is_empty()).then_some(source.title.as_str());
+        match add_url(core, &source.url, None, source.recipe_id.as_deref(), title).await {
+            Ok(_) => added += 1,
+            Err(err) => failed.push(PresetFailure {
+                url: source.url.clone(),
+                error: format!("{err:#}"),
+            }),
+        }
+    }
+    let _ = core.events.send(Event::FeedsChanged);
+    Ok(PresetInstall { added, failed })
 }
 
 /// Fetches the original article and caches its readable body in the item.

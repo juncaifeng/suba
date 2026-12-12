@@ -8,8 +8,13 @@
       "version": 1,
       "url": "hacker-news.json",
       "sha256": "b2bc235bae237d89cd88bbceb14a72f6ad5084844d861f9890c0936a502b73bb",
-      "match": ["news.ycombinator.com"],
-      "tags": ["tech", "news"],
+      "match": [
+        "news.ycombinator.com"
+      ],
+      "tags": [
+        "tech",
+        "news"
+      ],
       "author": "suba"
     },
     {
@@ -19,8 +24,14 @@
       "version": 1,
       "url": "v2ex.json",
       "sha256": "410398cdf55bee27f6f9a908ac4daaa8d24c3c1857c9f5d6216c9986337bb787",
-      "match": ["v2ex.com", "www.v2ex.com"],
-      "tags": ["community", "tech"],
+      "match": [
+        "v2ex.com",
+        "www.v2ex.com"
+      ],
+      "tags": [
+        "community",
+        "tech"
+      ],
       "author": "suba"
     },
     {
@@ -30,8 +41,32 @@
       "version": 1,
       "url": "github-search.json",
       "sha256": "ce734ca62532b0bc9ec71ea09ac4ae0121032b528e0d64d9abbafc54cd9976f0",
-      "match": ["api.github.com"],
-      "tags": ["json", "github", "api"],
+      "match": [
+        "api.github.com"
+      ],
+      "tags": [
+        "json",
+        "github",
+        "api"
+      ],
+      "author": "suba"
+    },
+    {
+      "id": "deepseek-news",
+      "title": "DeepSeek 官方动态",
+      "description": "抓取 www.deepseek.com/news 的新闻列表（CSS 选择器）",
+      "version": 1,
+      "url": "deepseek-news.json",
+      "sha256": "e89aae464f7fa7b450beb36e44cb1ba85ff58095ee11f5a4cf9d82643103397d",
+      "match": [
+        "www.deepseek.com",
+        "deepseek.com"
+      ],
+      "tags": [
+        "ai",
+        "deepseek",
+        "news"
+      ],
       "author": "suba"
     }
   ]

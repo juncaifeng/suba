@@ -10,6 +10,7 @@ pub mod market;
 pub mod model;
 pub mod opml;
 pub mod ops;
+pub mod preset;
 pub mod recipe;
 pub mod scheduler;
 pub mod store;
@@ -38,10 +39,12 @@ impl Core {
         let data_dir = data_dir.as_ref().to_path_buf();
         util::ensure_dir(&data_dir)?;
         util::ensure_dir(&data_dir.join("recipes"))?;
-        // The Windows package ships `recipes/` next to the exe. Seed them into the data
-        // directory so a fresh install can use recipes offline, without overwriting ones the
-        // user installed or edited.
+        util::ensure_dir(&data_dir.join("presets"))?;
+        // The Windows package ships `recipes/` and `presets/` next to the exe. Seed them into
+        // the data directory so a fresh install can use them offline, without overwriting ones
+        // the user installed or edited.
         seed_bundled_recipes(&data_dir);
+        seed_bundled_presets(&data_dir);
         let store = Arc::new(Store::open(&data_dir.join("suba.db"))?);
         let http = reqwest::Client::builder()
             .user_agent(concat!("suba/", env!("CARGO_PKG_VERSION")))
@@ -61,6 +64,10 @@ impl Core {
     pub fn recipes_dir(&self) -> PathBuf {
         self.data_dir.join("recipes")
     }
+
+    pub fn presets_dir(&self) -> PathBuf {
+        self.data_dir.join("presets")
+    }
 }
 
 fn seed_bundled_recipes(data_dir: &Path) {
@@ -69,6 +76,35 @@ fn seed_bundled_recipes(data_dir: &Path) {
     };
     if let Some(dir) = exe.parent() {
         seed_recipes_from(&dir.join("recipes"), &data_dir.join("recipes"));
+    }
+}
+
+fn seed_bundled_presets(data_dir: &Path) {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    if let Some(dir) = exe.parent() {
+        seed_presets_from(&dir.join("presets"), &data_dir.join("presets"));
+    }
+}
+
+fn seed_presets_from(bundled: &Path, target: &Path) {
+    let Ok(entries) = std::fs::read_dir(bundled) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(name) = path.file_name() else {
+            continue;
+        };
+        let dest = target.join(name);
+        if dest.exists() {
+            continue;
+        }
+        let _ = std::fs::copy(&path, &dest);
     }
 }
 

@@ -17,7 +17,7 @@ if (Test-Path "$ProfileDir/suba-ui.exe") {
 }
 
 Copy-Item README.md, LICENSE, CHANGELOG.md, THIRD_PARTY_NOTICES.md $out
-Copy-Item recipes $out -Recurse
+Copy-Item recipes, presets $out -Recurse
 
 $zip = "dist/$Name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

@@ -96,6 +96,8 @@ pub fn router(core: Arc<Core>, token: Arc<String>) -> Router {
         .route("/items/{id}/fulltext", post(fetch_fulltext))
         .route("/search", get(search))
         .route("/opml", get(export_opml).post(import_opml))
+        .route("/presets", get(list_presets))
+        .route("/presets/{id}", post(install_preset))
         .route("/recipes", get(list_recipes))
         .route("/recipes/{id}", delete(remove_recipe))
         .route("/market", get(list_market))
@@ -248,6 +250,19 @@ async fn list_items(
     Query(filter): Query<ItemFilter>,
 ) -> ApiResult<Json<Vec<Item>>> {
     Ok(Json(state.core.store.list_items(&filter)?))
+}
+
+async fn list_presets(
+    State(state): State<AppState>,
+) -> ApiResult<Json<Vec<suba_core::preset::Preset>>> {
+    Ok(Json(suba_core::preset::load_all(&state.core.presets_dir())?))
+}
+
+async fn install_preset(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ops::PresetInstall>> {
+    Ok(Json(ops::install_preset(&state.core, &id).await?))
 }
 
 async fn fetch_fulltext(

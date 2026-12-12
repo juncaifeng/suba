@@ -1,0 +1,23 @@
+{
+  "id": "cn-reading",
+  "title": "中文深度阅读",
+  "description": "少数派、V2EX、阮一峰与 Aeon 长文；摘要型源会自动抓取原文全文。",
+  "sources": [
+    {
+      "title": "少数派",
+      "url": "https://sspai.com/feed"
+    },
+    {
+      "title": "V2EX 技术",
+      "url": "https://www.v2ex.com/feed/tab/tech.xml"
+    },
+    {
+      "title": "阮一峰的网络日志",
+      "url": "https://www.ruanyifeng.com/blog/atom.xml"
+    },
+    {
+      "title": "Aeon Essays",
+      "url": "https://aeon.co/feed.rss"
+    }
+  ]
+}

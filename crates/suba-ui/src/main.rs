@@ -55,6 +55,13 @@ enum Action {
     MarkRead(i64),
     Star(i64),
     AddUrl(String),
+    AddSource {
+        url: String,
+        title: Option<String>,
+        recipe_id: Option<String>,
+    },
+    InstallPreset(String),
+    Fulltext(i64),
     DeleteFeed(i64),
     MarkAllRead(Option<i64>),
     Search(String),
@@ -68,6 +75,8 @@ impl Action {
             Action::Reload(_)
                 | Action::Refresh(_)
                 | Action::AddUrl(_)
+                | Action::AddSource { .. }
+                | Action::InstallPreset(_)
                 | Action::DeleteFeed(_)
                 | Action::MarkAllRead(_)
                 | Action::Search(_)
@@ -108,6 +117,9 @@ struct State {
     searching: bool,
     hover: Option<String>,
     last_auto_reload: f64,
+    presets: Vec<suba_core::preset::Preset>,
+    presets_open: bool,
+    fulltext_attempted: HashSet<i64>,
     status: Arc<Mutex<Option<String>>>,
     wake_slot: Arc<Mutex<Option<Waker>>>,
     status_text: Option<String>,
@@ -187,6 +199,9 @@ impl State {
             searching: false,
             hover: None,
             last_auto_reload: 0.0,
+            presets: Vec::new(),
+            presets_open: false,
+            fulltext_attempted: HashSet::new(),
             status: status.clone(),
             wake_slot: wake_slot.clone(),
             status_text: None,
@@ -388,6 +403,9 @@ fn demo_state() -> State {
         searching: false,
         hover: None,
         last_auto_reload: 0.0,
+        presets: Vec::new(),
+        presets_open: false,
+        fulltext_attempted: HashSet::new(),
         status: Arc::new(Mutex::new(None)),
         wake_slot: Arc::new(Mutex::new(None)),
         status_text: None,
@@ -485,6 +503,9 @@ fn spawn_action(state: &State, action: Action) {
         Action::DeleteFeed(_) => set_status(&status, "正在删除订阅…"),
         Action::MarkAllRead(_) => set_status(&status, "正在标记全部已读…"),
         Action::Search(query) => set_status(&status, format!("正在搜索「{query}」…")),
+        Action::AddSource { url, .. } => set_status(&status, format!("正在订阅 {url}…")),
+        Action::InstallPreset(_) => set_status(&status, "正在添加预置订阅…"),
+        Action::Fulltext(_) => set_status(&status, "正在抓取全文…"),
         Action::Reload(_) | Action::MarkRead(_) | Action::Star(_) => {}
     }
 
@@ -568,6 +589,100 @@ fn spawn_action(state: &State, action: Action) {
                     feeds,
                     items,
                     error.or(Some(format!("订阅失败：{err}"))),
+                    None,
+                    None,
+                    &wake,
+                );
+            }
+        },
+        Action::Fulltext(id) => {
+            let notice = match client.fetch_fulltext(id) {
+                Ok(_) => None,
+                Err(err) => Some(format!("未能抓取全文：{err}")),
+            };
+            let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
+            publish(
+                &shared,
+                folders,
+                feeds,
+                items,
+                error,
+                notice,
+                None,
+                &wake,
+            );
+        }
+        Action::AddSource {
+            url,
+            title,
+            recipe_id,
+        } => match client.add_feed(&NewFeed {
+            url: url.clone(),
+            title,
+            recipe_id,
+            ..Default::default()
+        }) {
+            Ok(feed) => {
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
+                publish(
+                    &shared,
+                    folders,
+                    feeds,
+                    items,
+                    error,
+                    Some(format!("已订阅 {}", feed.title)),
+                    None,
+                    &wake,
+                );
+            }
+            Err(err) => {
+                log_line(&format!("subscribe {url}: {err}"));
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
+                publish(
+                    &shared,
+                    folders,
+                    feeds,
+                    items,
+                    error.or(Some(format!("订阅失败：{err}"))),
+                    None,
+                    None,
+                    &wake,
+                );
+            }
+        },
+        Action::InstallPreset(id) => match client.install_preset(&id) {
+            Ok(result) => {
+                let added = result.get("added").and_then(|v| v.as_u64()).unwrap_or(0);
+                let failed = result
+                    .get("failed")
+                    .and_then(|v| v.as_array())
+                    .map_or(0, Vec::len);
+                let notice = if failed > 0 {
+                    format!("已添加 {added} 个源，{failed} 个失败")
+                } else {
+                    format!("已添加 {added} 个源")
+                };
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
+                publish(
+                    &shared,
+                    folders,
+                    feeds,
+                    items,
+                    error,
+                    Some(notice),
+                    None,
+                    &wake,
+                );
+            }
+            Err(err) => {
+                log_line(&format!("install preset {id}: {err}"));
+                let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
+                publish(
+                    &shared,
+                    folders,
+                    feeds,
+                    items,
+                    error.or(Some(format!("添加预置失败：{err}"))),
                     None,
                     None,
                     &wake,
@@ -825,6 +940,10 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
         if snapshot.rev > state.applied {
             state.applied = snapshot.rev;
             let selected_id = state.items.get(state.sel).map(|item| item.id);
+            let selected_before = state
+                .items
+                .get(state.sel)
+                .map(|item| (item.id, item.content.clone()));
             state.folders = snapshot.folders.clone();
             state.feeds = snapshot.feeds.clone();
             state.items = snapshot.items.clone();
@@ -850,6 +969,15 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
                     state.sel = state.items.len().saturating_sub(1)
                 }
                 None => {}
+            }
+            let selected_after = state
+                .items
+                .get(state.sel)
+                .map(|item| (item.id, item.content.clone()));
+            if selected_before != selected_after {
+                // A full-text fetch replaced the body while the same item stayed selected;
+                // force the reader to re-parse it.
+                state.reader_item = None;
             }
             changed = true;
         }
@@ -896,6 +1024,40 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
             start_image_loads(state);
         }
         changed = true;
+    }
+
+    // Excerpt-only feeds: fetch the linked article once per item in this session. The body is
+    // cached in the store, so the next open renders instantly.
+    if changed
+        && state.pending.is_none()
+        && !state.busy
+        && !state.booting
+        && !state.help
+        && !state.searching
+        && !state.presets_open
+    {
+        if let Some(item) = state.items.get(state.sel) {
+            let id = item.id;
+            let link = item.link.clone();
+            let body = if item.content.trim().is_empty() {
+                item.summary.clone()
+            } else {
+                item.content.clone()
+            };
+            let text = html_to_text(&body);
+            let teaser = text.contains("Read on ")
+                || text.contains("阅读全文")
+                || text.contains("继续阅读")
+                || text.contains("Read the full");
+            if (text.chars().count() < 600 || teaser)
+                && !link.is_empty()
+                && !state.fulltext_attempted.contains(&id)
+            {
+                state.fulltext_attempted.insert(id);
+                set_status(&state.status, "正在抓取全文…");
+                state.pending = Some(Action::Fulltext(id));
+            }
+        }
     }
 
     // The server's scheduler collects in the background; poll the local API so new
@@ -999,6 +1161,11 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
+    if matches!(&event.key, Key::Escape) && state.presets_open {
+        state.presets_open = false;
+        return true;
+    }
+
     if matches!(&event.key, Key::Escape) {
         state.confirm_delete = None;
         state.notice = None;
@@ -1084,6 +1251,14 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                 }
                 None => state.notice = Some("读不到剪贴板".to_string()),
+            }
+            true
+        }
+        "f" => {
+            if let Some(id) = state.items.get(state.sel).map(|item| item.id) {
+                state.notice = None;
+                set_status(&state.status, "正在抓取全文…");
+                state.pending = Some(Action::Fulltext(id));
             }
             true
         }
@@ -1282,6 +1457,26 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .children(nav)
         .child(el().grow(1.0))
         .child(
+            text("订阅市场…")
+                .font(type_::LABEL)
+                .color(accent)
+                .on_press(|state: &mut State, _tx: &mut Tx| {
+                    state.help = false;
+                    state.searching = false;
+                    state.presets_open = true;
+                    match state.client.presets() {
+                        Ok(presets) => {
+                            state.presets = presets;
+                            state.notice = None;
+                        }
+                        Err(err) => {
+                            state.presets.clear();
+                            state.notice = Some(format!("读取预置失败：{err}"));
+                        }
+                    }
+                }),
+        )
+        .child(
             text("导出 OPML…")
                 .font(type_::LABEL)
                 .color(accent)
@@ -1319,7 +1514,9 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .child(el().w_full().h(1.0).fill(theme.separator))
         .child(footer);
 
-    let header_title = if state.searching && !state.search_query.is_empty() {
+    let header_title = if state.presets_open {
+        "订阅市场".to_string()
+    } else if state.searching && !state.search_query.is_empty() {
         format!("搜索：{}", state.search_query)
     } else {
         state.selected_feed_title()
@@ -1485,11 +1682,15 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .child(el().w_full().h(1.0).fill(theme.separator))
         .child(list_body);
 
-    let reader_key = state
-        .items
-        .get(state.sel)
-        .map(|item| format!("reader-{}", item.id))
-        .unwrap_or_else(|| "reader-empty".to_string());
+    let reader_key = if state.presets_open {
+        "market".to_string()
+    } else {
+        state
+            .items
+            .get(state.sel)
+            .map(|item| format!("reader-{}", item.id))
+            .unwrap_or_else(|| "reader-empty".to_string())
+    };
     let reader = col()
         .key(reader_key)
         .grow(1.0)
@@ -1502,6 +1703,8 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .scroll(ScrollSpec::default())
         .children(if state.help {
             help_content(theme, state.base.as_str())
+        } else if state.presets_open {
+            preset_content(state, theme)
         } else {
             reader_content(state, theme)
         });
@@ -1592,6 +1795,7 @@ fn feed_row(
             s.sel_feed = id;
             s.sel = 0;
             s.help = false;
+            s.presets_open = false;
             s.searching = false;
             s.search_query.clear();
             s.confirm_delete = None;
@@ -1608,6 +1812,7 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
         ("j / k ↓ / ↑", "在文章间移动"),
         ("Enter", "标记已读"),
         ("s", "星标 / 取消星标"),
+        ("f", "抓取原文全文（失败时可重试）"),
         ("o", "在浏览器打开原文"),
         ("r", "刷新当前源（未选源则全部）"),
         ("A", "当前源全部已读"),
@@ -1649,6 +1854,130 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
                         .color(theme.text),
                 ),
         );
+    }
+    els
+}
+
+fn preset_content(state: &State, theme: tok::Theme) -> Vec<El> {
+    let mut els = vec![
+        text("订阅市场")
+            .wrap()
+            .w_full()
+            .font(TextStyle::new(24.0, 600.0))
+            .color(theme.text),
+        text("公共订阅打包成预置：只添加你需要的源；摘要型源会在阅读时自动抓取全文。")
+            .wrap()
+            .w_full()
+            .font(type_::LABEL)
+            .color(theme.text_secondary),
+        el().w_full().h(1.0).fill(theme.separator),
+    ];
+    if state.presets.is_empty() {
+        els.push(
+            text("没有找到预置。安装包应包含 presets/ 目录；也可以用顶部命令栏直接订阅。")
+                .wrap()
+                .w_full()
+                .font(type_::BODY)
+                .color(theme.text_secondary),
+        );
+        return els;
+    }
+
+    for preset in &state.presets {
+        let mut card = col()
+            .w_full()
+            .padding(14.0)
+            .gap(8.0)
+            .radius(8.0)
+            .fill(theme.card)
+            .child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .child(
+                        text(preset.title.clone())
+                            .font(TextStyle::new(16.0, 600.0))
+                            .color(theme.text),
+                    )
+                    .child(
+                        text(format!("{} 个源", preset.sources.len()))
+                            .font(type_::LABEL)
+                            .color(theme.text_secondary),
+                    ),
+            )
+            .child(
+                text(preset.description.clone())
+                    .wrap()
+                    .w_full()
+                    .font(type_::LABEL)
+                    .color(theme.text_secondary),
+            );
+
+        for source in &preset.sources {
+            let subscribed = state.feeds.iter().any(|feed| feed.url == source.url);
+            let label = if source.title.is_empty() {
+                source.url.clone()
+            } else {
+                source.title.clone()
+            };
+            let action: El = if subscribed {
+                text("已订阅")
+                    .font(type_::LABEL)
+                    .color(theme.text_secondary)
+            } else {
+                let url = source.url.clone();
+                let title = (!source.title.is_empty()).then(|| source.title.clone());
+                let recipe_id = source.recipe_id.clone();
+                text("添加")
+                    .font(type_::LABEL)
+                    .color(tok::accent(0, true))
+                    .on_press(move |state: &mut State| {
+                        set_status(&state.status, format!("正在订阅 {url}…"));
+                        state.pending = Some(Action::AddSource {
+                            url: url.clone(),
+                            title: title.clone(),
+                            recipe_id: recipe_id.clone(),
+                        });
+                    })
+            };
+            card = card.child(
+                row()
+                    .w_full()
+                    .gap(10.0)
+                    .justify_between()
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(label)
+                                    .truncate()
+                                    .font(TextStyle::new(13.5, 500.0))
+                                    .color(theme.text),
+                            )
+                            .child(
+                                text(source.url.clone())
+                                    .truncate()
+                                    .font(type_::LABEL)
+                                    .color(theme.text_secondary),
+                            ),
+                    )
+                    .child(action),
+            );
+        }
+
+        let preset_id = preset.id.clone();
+        card = card.child(
+            text("添加全部")
+                .font(type_::LABEL)
+                .color(tok::accent(0, true))
+                .on_press(move |state: &mut State| {
+                    set_status(&state.status, "正在添加预置订阅…".to_string());
+                    state.pending = Some(Action::InstallPreset(preset_id.clone()));
+                }),
+        );
+        els.push(card);
     }
     els
 }

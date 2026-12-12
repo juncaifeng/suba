@@ -66,6 +66,10 @@ enum Command {
     Search { q: String },
     /// 刷新订阅（不带 id 则全部刷新）
     Refresh { id: Option<i64> },
+    /// 浏览预置订阅（本地市场）
+    Presets,
+    /// 添加一个预置订阅（例如 ai-official）
+    PresetAdd { id: String },
     /// 删除订阅源
     Rm { id: i64 },
     /// 把文章标记为已读/未读/星标
@@ -335,6 +339,44 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
                         truncate(&item.title, 44),
                         item.feed_title
                     );
+                }
+            }
+        }
+        Command::Presets => {
+            let presets = client.presets()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&presets)?);
+            } else if presets.is_empty() {
+                println!("没有可用预置；检查数据目录下的 presets/");
+            } else {
+                for preset in presets {
+                    println!(
+                        "{:<20} {}  ({} 个源)",
+                        preset.id,
+                        preset.title,
+                        preset.sources.len()
+                    );
+                    if !preset.description.is_empty() {
+                        println!("  {}", preset.description);
+                    }
+                }
+            }
+        }
+        Command::PresetAdd { id } => {
+            let result = client.install_preset(&id)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let added = result.get("added").and_then(|v| v.as_u64()).unwrap_or(0);
+                println!("preset {id}: added {added}");
+                if let Some(failed) = result.get("failed").and_then(|v| v.as_array()) {
+                    for failure in failed {
+                        println!(
+                            "  failed {}: {}",
+                            failure.get("url").and_then(|v| v.as_str()).unwrap_or(""),
+                            failure.get("error").and_then(|v| v.as_str()).unwrap_or("")
+                        );
+                    }
                 }
             }
         }

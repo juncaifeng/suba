@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use suba_core::discovery::Discovered;
 use suba_core::model::*;
+use suba_core::preset::Preset;
 use suba_core::recipe::Recipe;
 
 #[derive(Clone)]
@@ -151,6 +152,14 @@ impl Client {
 
     pub fn item(&self, id: i64) -> Result<Item> {
         self.json(self.get(&format!("/api/v1/items/{id}")).send()?)
+    }
+
+    pub fn presets(&self) -> Result<Vec<Preset>> {
+        self.json(self.get("/presets").send()?)
+    }
+
+    pub fn install_preset(&self, id: &str) -> Result<Value> {
+        self.json(self.post(&format!("/presets/{id}")).send()?)
     }
 
     pub fn fetch_fulltext(&self, id: i64) -> Result<Item> {
