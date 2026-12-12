@@ -87,6 +87,22 @@ struct State {
     searching: bool,
     hover: Option<String>,
     last_auto_reload: f64,
+    status: Arc<Mutex<Option<String>>>,
+    status_text: Option<String>,
+    booting: bool,
+    boot_client: Arc<Mutex<Option<Client>>>,
+}
+
+fn set_status(status: &Arc<Mutex<Option<String>>>, message: impl Into<String>) {
+    if let Ok(mut slot) = status.lock() {
+        *slot = Some(message.into());
+    }
+}
+
+fn clear_status(status: &Arc<Mutex<Option<String>>>) {
+    if let Ok(mut slot) = status.lock() {
+        *slot = None;
+    }
 }
 
 impl State {
@@ -96,36 +112,33 @@ impl State {
         }
         let base = std::env::var("SUBA_URL").unwrap_or_else(|_| BASE.to_string());
         let local = base == BASE || base.contains("127.0.0.1") || base.contains("localhost");
-        if local {
-            ensure_server();
-        }
-        let token = std::env::var("SUBA_TOKEN")
-            .ok()
-            .or_else(|| {
-                std::fs::read_to_string(suba_core::default_data_dir().join("token"))
-                    .ok()
-                    .map(|t| t.trim().to_string())
-            })
-            .unwrap_or_default();
+        let token = read_token();
         let client = Client::new(&base, token)
             .unwrap_or_else(|_| Client::new(&base, "").expect("http client"));
 
-        let (folders, feeds, items, error) = load(&client, None, false);
+        // Startup happens off the UI thread: the window paints immediately and shows
+        // what it is waiting for (local server, then data) instead of a blank screen.
+        let status: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some(if local {
+            "正在启动本地服务…".to_string()
+        } else {
+            format!("正在连接 {base}…")
+        })));
+        let boot_client: Arc<Mutex<Option<Client>>> = Arc::new(Mutex::new(None));
         let mut state = Self {
             client,
-            base,
+            base: base.clone(),
             shared: Arc::new(Mutex::new(Snapshot::default())),
             applied: 0,
-            folders,
-            feeds,
-            items,
+            folders: Vec::new(),
+            feeds: Vec::new(),
+            items: Vec::new(),
             sel_feed: None,
             sel: 0,
             paragraphs: Vec::new(),
             reader_item: None,
             wake: None,
             pending: None,
-            error,
+            error: None,
             notice: None,
             busy: false,
             help: false,
@@ -137,8 +150,40 @@ impl State {
             searching: false,
             hover: None,
             last_auto_reload: 0.0,
+            status: status.clone(),
+            status_text: None,
+            booting: true,
+            boot_client: boot_client.clone(),
         };
         state.refresh_reader();
+
+        let shared = state.shared.clone();
+        std::thread::spawn(move || {
+            if local && !ensure_server() {
+                clear_status(&status);
+                publish(
+                    &shared,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    Some("本地服务启动失败。请查看数据目录下的 ui.log，或用 suba.exe serve 手动启动后重试。".to_string()),
+                    None,
+                    None,
+                    &None,
+                );
+                return;
+            }
+            set_status(&status, "正在读取订阅与文章…");
+            let client = Client::new(&base, read_token())
+                .unwrap_or_else(|_| Client::new(&base, "").expect("http client"));
+            if let Ok(mut slot) = boot_client.lock() {
+                *slot = Some(client.clone());
+            }
+            let (folders, feeds, items, error) = load(&client, None, false);
+            clear_status(&status);
+            publish(&shared, folders, feeds, items, error, None, None, &None);
+        });
+
         state
     }
 
@@ -273,9 +318,24 @@ fn demo_state() -> State {
         searching: false,
         hover: None,
         last_auto_reload: 0.0,
+        status: Arc::new(Mutex::new(None)),
+        status_text: None,
+        booting: false,
+        boot_client: Arc::new(Mutex::new(None)),
     };
     state.refresh_reader();
     state
+}
+
+fn read_token() -> String {
+    std::env::var("SUBA_TOKEN")
+        .ok()
+        .or_else(|| {
+            std::fs::read_to_string(suba_core::default_data_dir().join("token"))
+                .ok()
+                .map(|t| t.trim().to_string())
+        })
+        .unwrap_or_default()
 }
 
 fn load(
@@ -330,8 +390,35 @@ fn spawn_action(state: &State, action: Action) {
     let wake = state.wake.clone();
     let current_feed = state.sel_feed;
     let unread_only = state.unread_only;
+    let status = state.status.clone();
+    let scope_title = match &action {
+        Action::Refresh(Some(id)) => state
+            .feeds
+            .iter()
+            .find(|feed| feed.id == *id)
+            .map(|feed| feed.title.clone()),
+        _ => None,
+    };
+    match &action {
+        Action::Refresh(_) => set_status(
+            &status,
+            match &scope_title {
+                Some(title) => format!("正在同步「{title}」…"),
+                None => "正在同步全部订阅…".to_string(),
+            },
+        ),
+        Action::AddUrl(url) => set_status(&status, format!("正在抓取 {url}…")),
+        Action::ImportOpml(path) => {
+            set_status(&status, format!("正在导入 {}…", path.display()))
+        }
+        Action::DeleteFeed(_) => set_status(&status, "正在删除订阅…"),
+        Action::MarkAllRead(_) => set_status(&status, "正在标记全部已读…"),
+        Action::Search(query) => set_status(&status, format!("正在搜索「{query}」…")),
+        Action::Reload(_) | Action::MarkRead(_) | Action::Star(_) => {}
+    }
 
-    std::thread::spawn(move || match action {
+    std::thread::spawn(move || {
+        match action {
         Action::Reload(feed) => {
             let (folders, feeds, items, error) = load(&client, feed, unread_only);
             publish(&shared, folders, feeds, items, error, None, None, &wake);
@@ -339,23 +426,37 @@ fn spawn_action(state: &State, action: Action) {
         Action::Refresh(scope) => {
             let mut inserted = 0i64;
             let mut failed = 0i64;
+            let mut total = 0usize;
             if let Some(id) = scope {
+                total = 1;
                 match client.refresh_feed(id) {
                     Ok(new_items) => inserted += new_items,
                     Err(_) => failed += 1,
                 }
             } else if let Ok(feeds) = client.feeds() {
-                for feed in feeds {
+                total = feeds.len();
+                for (index, feed) in feeds.iter().enumerate() {
+                    set_status(
+                        &status,
+                        format!(
+                            "正在同步 {}/{} · {}…",
+                            index + 1,
+                            total,
+                            feed.title
+                        ),
+                    );
                     match client.refresh_feed(feed.id) {
                         Ok(new_items) => inserted += new_items,
                         Err(_) => failed += 1,
                     }
                 }
             }
-            let notice = if failed > 0 {
-                format!("刷新完成：+{inserted} 条，{failed} 个源失败")
+            let notice = if total == 0 {
+                "没有订阅源，先在命令栏粘贴站点或 Feed 地址".to_string()
+            } else if failed > 0 {
+                format!("同步完成：+{inserted} 条，{failed} 个源失败（侧栏 ! 可查看）")
             } else {
-                format!("刷新完成：+{inserted} 条")
+                format!("同步完成：{total} 个源，+{inserted} 条")
             };
             let (folders, feeds, items, error) =
                 load(&client, scope.or(current_feed), unread_only);
@@ -560,6 +661,8 @@ fn spawn_action(state: &State, action: Action) {
                 &wake,
             );
         }
+        }
+        clear_status(&status);
     });
 }
 
@@ -580,9 +683,9 @@ fn log_line(message: &str) {
     }
 }
 
-fn ensure_server() {
+fn ensure_server() -> bool {
     if probe() {
-        return;
+        return true;
     }
     log_line("starting local API on 127.0.0.1:7788");
     let data_dir = suba_core::default_data_dir();
@@ -616,10 +719,11 @@ fn ensure_server() {
     });
     for _ in 0..120 {
         if probe() {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    false
 }
 
 fn probe() -> bool {
@@ -628,7 +732,10 @@ fn probe() -> bool {
         .unwrap_or(false)
 }
 
-fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
+fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
+    if let Some(client) = state.boot_client.lock().ok().and_then(|mut slot| slot.take()) {
+        state.client = client;
+    }
     if let Some(action) = state.pending.take() {
         if action.publishes() {
             state.busy = true;
@@ -637,9 +744,16 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
     }
 
     let mut changed = false;
+    if let Ok(slot) = state.status.lock() {
+        if *slot != state.status_text {
+            state.status_text = slot.clone();
+            changed = true;
+        }
+    }
     if let Ok(snapshot) = state.shared.lock() {
         if snapshot.rev > state.applied {
             state.applied = snapshot.rev;
+            let selected_id = state.items.get(state.sel).map(|item| item.id);
             state.folders = snapshot.folders.clone();
             state.feeds = snapshot.feeds.clone();
             state.items = snapshot.items.clone();
@@ -648,13 +762,20 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
             state.error = snapshot.error.clone();
             state.notice = snapshot.notice.clone();
             state.busy = false;
+            state.booting = false;
             if let Some(id) = state.sel_feed {
                 if !state.feeds.iter().any(|feed| feed.id == id) {
                     state.sel_feed = None;
                 }
             }
-            if state.sel >= state.items.len() {
-                state.sel = state.items.len().saturating_sub(1);
+            // Keep the reading position across background refreshes: a new item at the
+            // top must not silently change the article under the reader.
+            match selected_id.and_then(|id| state.items.iter().position(|item| item.id == id)) {
+                Some(index) => state.sel = index,
+                None if state.sel >= state.items.len() => {
+                    state.sel = state.items.len().saturating_sub(1)
+                }
+                None => {}
             }
             changed = true;
         }
@@ -665,7 +786,12 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
 
     // The server's scheduler collects in the background; poll the local API so new
     // items and unread counts show up without a manual refresh.
-    if state.pending.is_none() && !state.busy && now - state.last_auto_reload >= 10.0 {
+    if state.pending.is_none()
+        && !state.busy
+        && !state.booting
+        && !state.searching
+        && now - state.last_auto_reload >= 10.0
+    {
         state.last_auto_reload = now;
         spawn_action(state, Action::Reload(state.sel_feed));
     }
@@ -906,14 +1032,54 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     let accent = tok::accent(0, state.dark);
     let kit = Kit::neutral(state.dark);
 
+    if state.booting {
+        let status = state
+            .status_text
+            .clone()
+            .unwrap_or_else(|| "正在启动…".to_string());
+        return col()
+            .w_full()
+            .h_full()
+            .padding(56.0)
+            .gap(12.0)
+            .fill(theme.bg)
+            .child(el().grow(1.0))
+            .child(
+                text("suba")
+                    .font(TextStyle::new(30.0, 700.0))
+                    .color(theme.text),
+            )
+            .child(
+                text(status)
+                    .wrap()
+                    .w_full()
+                    .font(TextStyle::new(16.0, 500.0))
+                    .color(accent),
+            )
+            .child(
+                text("首次启动会拉起本地服务并打开数据库，通常 1–2 秒。订阅、已读和星标都只保存在本机。")
+                    .wrap()
+                    .w_full()
+                    .font(TextStyle::new(14.0, 400.0).lh(22.0))
+                    .color(theme.text_secondary),
+            )
+            .child(el().grow(1.2));
+    }
+
     let selected_error = state
         .sel_feed
         .and_then(|id| state.feeds.iter().find(|feed| feed.id == id))
         .and_then(|feed| feed.last_error.clone());
     let footer = if let Some(err) = &state.error {
         text(err.clone())
+            .truncate()
             .font(type_::LABEL)
             .color(tok::accent(2, state.dark))
+    } else if let Some(status) = &state.status_text {
+        text(status.clone())
+            .truncate()
+            .font(type_::LABEL)
+            .color(accent)
     } else if let Some(notice) = &state.notice {
         text(notice.clone()).font(type_::LABEL).color(theme.text_secondary)
     } else if let Some(err) = &selected_error {
@@ -1037,7 +1203,9 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         state.selected_feed_title()
     };
     let synced_at = state.feeds.iter().filter_map(|feed| feed.last_fetch).max();
-    let count = if state.busy {
+    let count = if let Some(status) = &state.status_text {
+        status.clone()
+    } else if state.busy {
         "同步中…".to_string()
     } else {
         let prefix = if state.unread_only { "未读 · " } else { "" };
@@ -1094,9 +1262,13 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
                         .color(theme.text),
                 )
                 .child(
-                    text(count)
-                        .font(type_::LABEL)
-                        .color(theme.text_secondary),
+                    text(count).truncate().font(type_::LABEL).color(
+                        if state.status_text.is_some() {
+                            accent
+                        } else {
+                            theme.text_secondary
+                        },
+                    ),
                 ),
         )
         .child(command_input)
@@ -1412,6 +1584,26 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                 );
                 return empty;
             }
+        }
+
+        if let Some(err) = &state.error {
+            return vec![
+                text("无法加载订阅")
+                    .wrap()
+                    .w_full()
+                    .font(TextStyle::new(22.0, 600.0))
+                    .color(theme.text),
+                text(err.clone())
+                    .wrap_anywhere()
+                    .w_full()
+                    .font(type_::BODY)
+                    .color(tok::accent(2, state.dark)),
+                text("本地服务可能还没起来：等几秒按 r 重试；仍失败请查看数据目录下的 ui.log。")
+                    .wrap()
+                    .w_full()
+                    .font(type_::LABEL)
+                    .color(theme.text_secondary),
+            ];
         }
 
         return vec![
