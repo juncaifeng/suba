@@ -922,6 +922,11 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .height(34.0)
         .clear_button()
         .on_edit(|s: &mut State| &mut s.command)
+        .on_change(|s: &mut State, _tx: &mut Tx| {
+            if s.searching && s.command.text.is_empty() {
+                clear_search(s);
+            }
+        })
         .on_submit(|s: &mut State, tx: &mut Tx| {
             submit_command(s);
             tx.blur();
@@ -1178,13 +1183,27 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
 
 fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     let Some(item) = state.items.get(state.sel) else {
+        if state.searching {
+            return vec![
+                text(format!("没有找到与「{}」匹配的文章", state.search_query))
+                    .wrap()
+                    .w_full()
+                    .font(TextStyle::new(20.0, 600.0))
+                    .color(theme.text),
+                text("换个关键词，或按 Esc 退出搜索。")
+                    .wrap()
+                    .w_full()
+                    .font(type_::BODY)
+                    .color(theme.text_secondary),
+            ];
+        }
         return vec![
             text("欢迎使用 suba")
                 .wrap()
                 .w_full()
                 .font(TextStyle::new(26.0, 600.0))
                 .color(theme.text),
-            text("复制一个网站或 Feed 地址，按 a 订阅。也可以按 ? 查看快捷键。")
+            text("在顶部输入框粘贴站点或 Feed 地址后回车；也可以复制后按 a 订阅。按 ? 查看快捷键。")
                 .wrap()
                 .w_full()
                 .font(TextStyle::new(15.0, 400.0).lh(24.0))

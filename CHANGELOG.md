@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 — 2026-12-12
+
+- 桌面端顶部命令栏：一个输入框同时承担“搜索文章”和“粘贴链接订阅”，回车执行，Esc 退出搜索。
+- 搜索走 `/api/v1/search`（标题/摘要/正文），结果列表支持 `j/k`、已读与星标。
+- 列表与侧栏行增加 hover 反馈，所有可点击行使用手型指针。
+- 搜索无结果时给出可操作的空状态。
+- `snapshot` 改为 release + tooling 渲染：`TextInput` 在 debug 工具链下会触发 Rune 的 debug_assert。
+
 ## v0.2.1 — 2026-12-12
 
 - 发布包附带 `THIRD_PARTY_NOTICES.md`（Rune / Inter / SQLite 等许可说明）。
