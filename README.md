@@ -41,7 +41,7 @@ cargo run -p suba-cli -- read 12
 - 三栏布局：订阅源 / 文章列表 / 阅读区；
 - `a` 从剪贴板订阅（复制站点或 Feed 链接即可，自动发现/匹配 recipe）；
 - `j`/`k` 移动（列表自动滚动），`Enter` 已读，`o` 打开原文，`s` 星标，`r` 刷新，`A` 全部已读，`x x` 删除源，`?` 帮助；
-- 把 `.opml` 文件拖进窗口即可导入订阅；
+- 把 `.opml` 文件拖进窗口即可导入订阅；侧栏“导出 OPML…”用原生保存对话框导出；
 - 远程模式：`SUBA_URL=http://host:7788 SUBA_TOKEN=... suba-ui.exe`。
 
 服务端会把 token 写到 `~/.suba/token`，CLI 与 UI 自动读取；远程连接用：

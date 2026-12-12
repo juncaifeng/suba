@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.6 — 2026-12-12
+
+- 桌面端 **导出 OPML**：侧栏按钮打开原生保存对话框，默认 `subscriptions.opml`，写盘后提示路径。
+- 新增 `tests/fixtures/sample.opml`，用于真机拖入导入验收。
+- 依赖启用 `native-file-dialog`（Windows 用 IFileDialog）。
+
 ## v0.3.5 — 2026-12-12
 
 - `/` 直接聚焦顶部命令栏（搜索 / 订阅），底部提示与帮助同步。

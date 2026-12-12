@@ -10,7 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rune::tok::{self, type_};
-use rune::{AppSpec, Cursor, Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, Waker, col, el, row, text};
+use rune::{
+    AppSpec, Cursor, Cx, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx,
+    Waker, col, el, row, text,
+};
 use rune_kit::{Kit, TextInput};
 use suba_client::Client;
 use suba_core::model::{Feed, Folder, Item, ItemFilter, ItemPatch, NewFeed};
@@ -971,6 +974,41 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         ))
         .children(nav)
         .child(el().grow(1.0))
+        .child(
+            text("导出 OPML…")
+                .font(type_::LABEL)
+                .color(accent)
+                .on_press(|state: &mut State, tx: &mut Tx| {
+                    let mut options = FileDialogOptions::new();
+                    options.title = "导出 OPML".to_string();
+                    options.file_name = Some("subscriptions.opml".to_string());
+                    options
+                        .filters
+                        .push(("OPML".to_string(), vec!["opml".to_string()]));
+                    tx.save_file(options, |state: &mut State, result, _tx| match result {
+                        Ok(Some(path)) => match state.client.export_opml() {
+                            Ok(body) => match std::fs::write(&path, body) {
+                                Ok(()) => {
+                                    state.notice =
+                                        Some(format!("已导出到 {}", path.display()));
+                                }
+                                Err(err) => {
+                                    log_line(&format!("export {}: {err}", path.display()));
+                                    state.notice = Some(format!("写文件失败：{err}"));
+                                }
+                            },
+                            Err(err) => {
+                                log_line(&format!("export opml: {err}"));
+                                state.notice = Some(format!("导出失败：{err}"));
+                            }
+                        },
+                        Ok(None) => {}
+                        Err(err) => {
+                            state.notice = Some(format!("无法打开保存对话框：{err}"));
+                        }
+                    });
+                }),
+        )
         .child(el().w_full().h(1.0).fill(theme.separator))
         .child(footer);
 

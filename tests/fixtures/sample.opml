@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>suba drag fixture</title>
+  </head>
+  <body>
+    <outline text="Fixture feeds">
+      <outline text="Fixture feed" type="rss" xmlUrl="http://127.0.0.1:8808/feed.xml" htmlUrl="http://127.0.0.1:8808/" />
+    </outline>
+  </body>
+</opml>
