@@ -109,6 +109,7 @@ struct State {
     hover: Option<String>,
     last_auto_reload: f64,
     status: Arc<Mutex<Option<String>>>,
+    wake_slot: Arc<Mutex<Option<Waker>>>,
     status_text: Option<String>,
     booting: bool,
     boot_client: Arc<Mutex<Option<Client>>>,
@@ -123,6 +124,14 @@ fn set_status(status: &Arc<Mutex<Option<String>>>, message: impl Into<String>) {
 fn clear_status(status: &Arc<Mutex<Option<String>>>) {
     if let Ok(mut slot) = status.lock() {
         *slot = None;
+    }
+}
+
+fn wake_once(slot: &Arc<Mutex<Option<Waker>>>) {
+    if let Ok(slot) = slot.lock() {
+        if let Some(wake) = slot.as_ref() {
+            wake();
+        }
     }
 }
 
@@ -145,6 +154,7 @@ impl State {
             format!("正在连接 {base}…")
         })));
         let boot_client: Arc<Mutex<Option<Client>>> = Arc::new(Mutex::new(None));
+        let wake_slot: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
         let mut state = Self {
             client,
             base: base.clone(),
@@ -178,6 +188,7 @@ impl State {
             hover: None,
             last_auto_reload: 0.0,
             status: status.clone(),
+            wake_slot: wake_slot.clone(),
             status_text: None,
             booting: true,
             boot_client: boot_client.clone(),
@@ -185,6 +196,7 @@ impl State {
         state.refresh_reader();
 
         let shared = state.shared.clone();
+        let boot_wake = wake_slot.clone();
         std::thread::spawn(move || {
             if local && !ensure_server() {
                 clear_status(&status);
@@ -198,6 +210,7 @@ impl State {
                     None,
                     &None,
                 );
+                wake_once(&boot_wake);
                 return;
             }
             set_status(&status, "正在读取订阅与文章…");
@@ -209,6 +222,15 @@ impl State {
             let (folders, feeds, items, error) = load(&client, None, false);
             clear_status(&status);
             publish(&shared, folders, feeds, items, error, None, None, &None);
+            wake_once(&boot_wake);
+        });
+
+        // The scheduler collects in the background; nudge the UI so the 10s poll runs even
+        // while the window is idle, and so new items appear without user input.
+        let tick = wake_slot.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(10));
+            wake_once(&tick);
         });
 
         state
@@ -347,6 +369,7 @@ fn demo_state() -> State {
         hover: None,
         last_auto_reload: 0.0,
         status: Arc::new(Mutex::new(None)),
+        wake_slot: Arc::new(Mutex::new(None)),
         status_text: None,
         booting: false,
         boot_client: Arc::new(Mutex::new(None)),
@@ -1760,6 +1783,13 @@ fn image_block(state: &State, theme: tok::Theme, index: usize, url: &str) -> El 
         .get(url)
         .is_some_and(|image| image.error().is_some());
     if let Some(image) = state.images.get(url).filter(|image| image.error().is_none()) {
+        // Tracking pixels and separators would otherwise reserve a blank card.
+        if image
+            .size()
+            .is_some_and(|[width, height]| width < 64 || height < 48)
+        {
+            return el().key(key);
+        }
         return el()
             .key(key)
             .w_full()
@@ -1944,6 +1974,9 @@ fn main() {
         ],
         setup: Some(|state, wake| {
             state.image_cache = Some(ImageCache::new(wake.clone()));
+            if let Ok(mut slot) = state.wake_slot.lock() {
+                *slot = Some(wake.clone());
+            }
             state.wake = Some(wake);
         }),
         poll: Some(poll),
