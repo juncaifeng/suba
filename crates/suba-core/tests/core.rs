@@ -273,7 +273,7 @@ async fn installs_a_preset_bundle_and_keeps_going_after_one_failure() {
     let preset = format!(
         r#"{{"id":"test-bundle","title":"Test","sources":[
             {{"title":"Good","url":"http://{addr}/feed"}},
-            {{"title":"Bad","url":"http://{addr}/down"}}
+            {{"title":"Bad","url":"http://127.0.0.1:9/down"}}
         ]}}"#
     );
     std::fs::write(core.presets_dir().join("test-bundle.json"), preset).unwrap();
