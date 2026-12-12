@@ -19,6 +19,10 @@ suba-client = { path = "../suba-client" }
 suba-core = { path = "../suba-core" }
 tokio.workspace = true
 
+[features]
+# Headless snapshots/tree dumps in release. Never enabled for shipped builds.
+snapshot = ["rune/tooling"]
+
 [target.'cfg(windows)'.dependencies]
 arboard = "3"
 

@@ -18,15 +18,15 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: Build UI (debug, tooling available)
-        run: cargo build --profile dev -p suba-ui
+      - name: Build UI with snapshot tooling (release: debug_assert off)
+        run: cargo build --profile release-quick -p suba-ui --features snapshot
 
       - name: Render UI snapshot
         shell: pwsh
         run: |
           $env:SUBA_DEMO = "1"
           New-Item -ItemType Directory -Force docs/assets | Out-Null
-          target/debug/suba-ui.exe --snap docs/assets/ui.png --scene default
+          target/release-quick/suba-ui.exe --snap docs/assets/ui.png --scene default
           Get-Item docs/assets/ui.png | Select-Object Name, Length
 
       - uses: actions/upload-artifact@v4
