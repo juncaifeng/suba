@@ -138,3 +138,36 @@ fn recipe_extracts_json_api() {
     assert_eq!(items[0].link, "https://api.test/a");
     assert_eq!(items[1].content, "second");
 }
+
+#[test]
+fn re_adding_without_a_title_keeps_the_existing_name() {
+    let dir = temp_dir();
+    let store = Store::open(&dir.join("suba.db")).unwrap();
+    let url = "https://example.com/feed.xml";
+    let id = store
+        .ensure_feed(url, Some("Publisher name"), None, None, None, None)
+        .unwrap();
+
+    // Discovery falls back to the host for a bare URL; that must not rename the feed.
+    let readded = store
+        .add_feed(&NewFeed {
+            url: url.to_string(),
+            title: None,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(readded.id, id);
+    assert_eq!(readded.title, "Publisher name");
+
+    // An explicit title still wins.
+    let renamed = store
+        .add_feed(&NewFeed {
+            url: url.to_string(),
+            title: Some("Renamed".to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(renamed.title, "Renamed");
+
+    std::fs::remove_dir_all(&dir).ok();
+}

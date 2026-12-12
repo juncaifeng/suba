@@ -223,13 +223,18 @@ impl Store {
             .unwrap_or_else(|| serde_json::json!({}))
             .to_string();
         let kind = if nf.recipe_id.is_some() { "recipe" } else { "feed" };
+        let explicit_title = nf
+            .title
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|title| !title.is_empty());
         let title = nf.title.clone().unwrap_or_else(|| nf.url.clone());
         let conn = self.conn();
         conn.execute(
             "INSERT INTO feeds(title, url, site_url, kind, recipe_id, config, folder_id, interval_min, max_items, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(url) DO UPDATE SET
-                 title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE feeds.title END,
+                 title = CASE WHEN ?11 THEN excluded.title ELSE feeds.title END,
                  recipe_id = COALESCE(excluded.recipe_id, feeds.recipe_id),
                  kind = excluded.kind,
                  folder_id = COALESCE(excluded.folder_id, feeds.folder_id),
@@ -246,6 +251,7 @@ impl Store {
                 nf.interval_min.unwrap_or(30).max(1),
                 nf.max_items.unwrap_or(0).max(0),
                 rfc3339(now()),
+                i64::from(explicit_title),
             ],
         )?;
         drop(conn);
