@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rune::tok::{self, type_};
-use rune::{AppSpec, Cx, El, Key, KeyEvent, ScrollSpec, TextStyle, Tx, Waker, col, el, row, text};
+use rune::{AppSpec, Cursor, Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, Waker, col, el, row, text};
+use rune_kit::{Kit, TextInput};
 use suba_client::Client;
 use suba_core::model::{Feed, Folder, Item, ItemFilter, ItemPatch, NewFeed};
 use suba_core::util::html_to_text;
@@ -23,6 +24,7 @@ struct Snapshot {
     folders: Vec<Folder>,
     feeds: Vec<Feed>,
     items: Vec<Item>,
+    search: Option<String>,
     error: Option<String>,
     notice: Option<String>,
 }
@@ -36,6 +38,7 @@ enum Action {
     AddUrl(String),
     DeleteFeed(i64),
     MarkAllRead(Option<i64>),
+    Search(String),
 }
 
 impl Action {
@@ -47,6 +50,7 @@ impl Action {
                 | Action::AddUrl(_)
                 | Action::DeleteFeed(_)
                 | Action::MarkAllRead(_)
+                | Action::Search(_)
         )
     }
 }
@@ -72,6 +76,10 @@ struct State {
     unread_only: bool,
     dark: bool,
     confirm_delete: Option<i64>,
+    command: TextEdit,
+    search_query: String,
+    searching: bool,
+    hover: Option<String>,
 }
 
 impl State {
@@ -117,6 +125,10 @@ impl State {
             unread_only: false,
             dark: true,
             confirm_delete: None,
+            command: TextEdit::new(""),
+            search_query: String::new(),
+            searching: false,
+            hover: None,
         };
         state.refresh_reader();
         state
@@ -248,6 +260,10 @@ fn demo_state() -> State {
         unread_only: false,
         dark: true,
         confirm_delete: None,
+        command: TextEdit::new(""),
+        search_query: String::new(),
+        searching: false,
+        hover: None,
     };
     state.refresh_reader();
     state
@@ -282,6 +298,7 @@ fn publish(
     items: Vec<Item>,
     error: Option<String>,
     notice: Option<String>,
+    search: Option<String>,
     wake: &Option<Waker>,
 ) {
     if let Ok(mut snapshot) = shared.lock() {
@@ -289,6 +306,7 @@ fn publish(
         snapshot.folders = folders;
         snapshot.feeds = feeds;
         snapshot.items = items;
+        snapshot.search = search;
         snapshot.error = error;
         snapshot.notice = notice;
     }
@@ -307,7 +325,7 @@ fn spawn_action(state: &State, action: Action) {
     std::thread::spawn(move || match action {
         Action::Reload(feed) => {
             let (folders, feeds, items, error) = load(&client, feed, unread_only);
-            publish(&shared, folders, feeds, items, error, None, &wake);
+            publish(&shared, folders, feeds, items, error, None, None, &wake);
         }
         Action::Refresh(scope) => {
             if let Some(id) = scope {
@@ -326,6 +344,7 @@ fn spawn_action(state: &State, action: Action) {
                 items,
                 error,
                 Some("刷新完成".to_string()),
+                None,
                 &wake,
             );
         }
@@ -342,6 +361,7 @@ fn spawn_action(state: &State, action: Action) {
                     items,
                     error,
                     Some(format!("已订阅 {}", feed.title)),
+                    None,
                     &wake,
                 );
             }
@@ -354,6 +374,7 @@ fn spawn_action(state: &State, action: Action) {
                     feeds,
                     items,
                     error.or(Some(format!("订阅失败：{err}"))),
+                    None,
                     None,
                     &wake,
                 );
@@ -374,6 +395,7 @@ fn spawn_action(state: &State, action: Action) {
                 items,
                 error,
                 Some("已删除订阅".to_string()),
+                None,
                 &wake,
             );
         }
@@ -393,8 +415,45 @@ fn spawn_action(state: &State, action: Action) {
                 items,
                 error,
                 Some("已全部标记为已读".to_string()),
+                None,
                 &wake,
             );
+        }
+        Action::Search(query) => {
+            let folders = client.folders().unwrap_or_default();
+            let feeds = client.feeds().unwrap_or_default();
+            match client.search(&query) {
+                Ok(items) => {
+                    let notice = if items.is_empty() {
+                        Some("没有匹配的文章".to_string())
+                    } else {
+                        None
+                    };
+                    publish(
+                        &shared,
+                        folders,
+                        feeds,
+                        items,
+                        None,
+                        notice,
+                        Some(query),
+                        &wake,
+                    );
+                }
+                Err(err) => {
+                    log_line(&format!("search {query}: {err}"));
+                    publish(
+                        &shared,
+                        folders,
+                        feeds,
+                        Vec::new(),
+                        Some(err.to_string()),
+                        None,
+                        Some(query),
+                        &wake,
+                    );
+                }
+            }
         }
         Action::MarkRead(id) => {
             let _ = client.patch_item(
@@ -426,6 +485,7 @@ fn spawn_action(state: &State, action: Action) {
                 } else {
                     "已取消星标".to_string()
                 }),
+                None,
                 &wake,
             );
         }
@@ -512,6 +572,8 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
             state.folders = snapshot.folders.clone();
             state.feeds = snapshot.feeds.clone();
             state.items = snapshot.items.clone();
+            state.searching = snapshot.search.is_some();
+            state.search_query = snapshot.search.clone().unwrap_or_default();
             state.error = snapshot.error.clone();
             state.notice = snapshot.notice.clone();
             state.busy = false;
@@ -570,6 +632,38 @@ fn open_url(url: &str) {
     }
 }
 
+fn looks_like_url(text: &str) -> bool {
+    let text = text.trim();
+    if text.starts_with("http://") || text.starts_with("https://") {
+        return true;
+    }
+    !text.contains(char::is_whitespace) && text.contains('.')
+}
+
+fn submit_command(state: &mut State) {
+    let text = state.command.text.trim().to_string();
+    if text.is_empty() {
+        state.notice = Some("输入搜索词，或粘贴站点 / Feed 地址".to_string());
+        return;
+    }
+    if looks_like_url(&text) {
+        state.notice = Some(format!("正在订阅 {text}"));
+        state.pending = Some(Action::AddUrl(text));
+    } else {
+        state.searching = true;
+        state.search_query = text.clone();
+        state.notice = Some(format!("搜索：{text}"));
+        state.pending = Some(Action::Search(text));
+    }
+}
+
+fn clear_search(state: &mut State) {
+    state.command = TextEdit::new("");
+    state.searching = false;
+    state.search_query.clear();
+    state.pending = Some(Action::Reload(state.sel_feed));
+}
+
 fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if state.help {
         if matches!(&event.key, Key::Escape)
@@ -579,6 +673,11 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
         return false;
+    }
+
+    if matches!(&event.key, Key::Escape) && state.searching {
+        clear_search(state);
+        return true;
     }
 
     if matches!(&event.key, Key::Escape) {
@@ -722,9 +821,11 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn view(state: &State, _cx: &mut Cx<State>) -> El {
+fn view(state: &State, cx: &mut Cx<State>) -> El {
+    cx.press_cursor(Cursor::Pointer);
     let theme = tok::theme(state.dark);
     let accent = tok::accent(0, state.dark);
+    let kit = Kit::neutral(state.dark);
 
     let footer = match (&state.error, &state.notice) {
         (Some(err), _) => text(err.clone())
@@ -802,27 +903,67 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
         .child(el().w_full().h(1.0).fill(theme.separator))
         .child(footer);
 
-    let list_header = row()
-        .w_full()
-        .justify_between()
-        .padding(8.0)
-        .gap(8.0)
-        .child(
-            text(state.selected_feed_title())
-                .truncate()
-                .font(type_::TITLE)
-                .color(theme.text),
-        )
-        .child(
-            text(if state.busy {
-                "刷新中…".to_string()
-            } else if state.unread_only {
-                format!("未读 · {} 篇", state.items.len())
+    let header_title = if state.searching && !state.search_query.is_empty() {
+        format!("搜索：{}", state.search_query)
+    } else {
+        state.selected_feed_title()
+    };
+    let count = if state.busy {
+        "刷新中…".to_string()
+    } else if state.unread_only {
+        format!("未读 · {} 篇", state.items.len())
+    } else {
+        format!("{} 篇", state.items.len())
+    };
+
+    let command_input = TextInput::new(&state.command)
+        .placeholder("搜索文章，或粘贴站点 / Feed 地址后回车")
+        .width(None)
+        .height(34.0)
+        .clear_button()
+        .on_edit(|s: &mut State| &mut s.command)
+        .on_submit(|s: &mut State, tx: &mut Tx| {
+            submit_command(s);
+            tx.blur();
+        })
+        .on_key(|s: &mut State, ev: &KeyEvent, _tx: &mut Tx| {
+            if matches!(&ev.key, Key::Escape) && s.searching {
+                clear_search(s);
+                true
             } else {
-                format!("{} 篇", state.items.len())
-            })
-            .font(type_::LABEL)
-            .color(theme.text_secondary),
+                false
+            }
+        })
+        .build(&kit)
+        .key("command");
+
+    let list_header = col()
+        .w_full()
+        .padding(8.0)
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .gap(8.0)
+                .child(
+                    text(header_title)
+                        .truncate()
+                        .font(type_::TITLE)
+                        .color(theme.text),
+                )
+                .child(
+                    text(count)
+                        .font(type_::LABEL)
+                        .color(theme.text_secondary),
+                ),
+        )
+        .child(command_input)
+        .child(
+            text("回车搜索 / 订阅 · a 剪贴板订阅 · ? 帮助")
+                .truncate()
+                .font(type_::LABEL)
+                .color(theme.text_secondary),
         );
 
     let list_body = col()
@@ -840,13 +981,15 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
                 .map(|t| t.format("%m-%d %H:%M").to_string())
                 .unwrap_or_default();
             let selected = index == state.sel;
+            let item_key = format!("item-{}", item.id);
+            let hovered = state.hover.as_deref() == Some(item_key.as_str());
             let mut entry = col()
-                .key(format!("item-{}", item.id))
+                .key(item_key.clone())
                 .w_full()
                 .padding(10.0)
                 .gap(4.0)
                 .radius(6.0)
-                .fill(if selected { theme.hover } else { theme.bg })
+                .fill(if selected || hovered { theme.hover } else { theme.bg })
                 .child(
                     text(item.title.clone())
                         .wrap()
@@ -869,7 +1012,16 @@ fn view(state: &State, _cx: &mut Cx<State>) -> El {
             if item.starred {
                 entry = entry.child(text("★ 星标").font(type_::LABEL).color(accent));
             }
-            entry.on_press(move |s: &mut State| {
+            let hover_key = item_key.clone();
+            entry
+                .on_hover_change(move |s: &mut State, on: bool, _tx: &mut Tx| {
+                    if on {
+                        s.hover = Some(hover_key.clone());
+                    } else if s.hover.as_deref() == Some(hover_key.as_str()) {
+                        s.hover = None;
+                    }
+                })
+                .on_press(move |s: &mut State| {
                 s.sel = index;
                 s.help = false;
                 let todo = s
@@ -937,17 +1089,36 @@ fn feed_row(state: &State, id: Option<i64>, title: &str, unread: i64, theme: tok
     } else {
         title.to_string()
     };
+    let key = format!(
+        "feed-{}",
+        id.map(|v| v.to_string()).unwrap_or_else(|| "all".into())
+    );
+    let hovered = state.hover.as_deref() == Some(key.as_str());
+    let hover_key = key.clone();
     col()
-        .key(format!("feed-{}", id.map(|v| v.to_string()).unwrap_or_else(|| "all".into())))
+        .key(key)
         .w_full()
         .padding(8.0)
         .radius(6.0)
-        .fill(if selected { theme.hover } else { theme.card })
+        .fill(if selected || hovered {
+            theme.hover
+        } else {
+            theme.card
+        })
         .child(text(label).truncate().font(type_::BODY).color(theme.text))
+        .on_hover_change(move |s: &mut State, on: bool, _tx: &mut Tx| {
+            if on {
+                s.hover = Some(hover_key.clone());
+            } else if s.hover.as_deref() == Some(hover_key.as_str()) {
+                s.hover = None;
+            }
+        })
         .on_press(move |s: &mut State| {
             s.sel_feed = id;
             s.sel = 0;
             s.help = false;
+            s.searching = false;
+            s.search_query.clear();
             s.confirm_delete = None;
             s.pending = Some(Action::Reload(id));
         })
@@ -955,6 +1126,7 @@ fn feed_row(state: &State, id: Option<i64>, title: &str, unread: i64, theme: tok
 
 fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
     let rows = [
+        ("顶部输入框", "回车搜索文章，或粘贴站点 / Feed 地址订阅"),
         ("a", "从剪贴板订阅（复制站点或 Feed 链接）"),
         ("j / k ↓ / ↑", "在文章间移动"),
         ("Enter", "标记已读"),
