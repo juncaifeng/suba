@@ -1939,6 +1939,75 @@ fn main() {
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(blocks: &[Block]) -> Vec<&str> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Text(text) => Some(text.as_str()),
+                Block::Image(_) => None,
+            })
+            .collect()
+    }
+
+    fn images(blocks: &[Block]) -> Vec<&str> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Image(url) => Some(url.as_str()),
+                Block::Text(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn html_blocks_keeps_order_and_resolves_relative_images() {
+        let html = r#"<p>hello</p><img src="/img/a.png"><p>world</p><img src='https://cdn.example.com/b.jpg'><img src="data:image/png;base64,AA">"#;
+        let blocks = html_blocks(html, "https://example.com/post/1");
+        assert_eq!(
+            images(&blocks),
+            vec![
+                "https://example.com/img/a.png",
+                "https://cdn.example.com/b.jpg"
+            ]
+        );
+        let text = texts(&blocks).join(" ");
+        assert!(text.contains("hello") && text.contains("world"), "{text:?}");
+        assert!(
+            blocks
+                .iter()
+                .position(|b| matches!(b, Block::Text(t) if t.contains("hello")))
+                < blocks.iter().position(|b| matches!(b, Block::Image(_))),
+            "text before the first image must stay before it"
+        );
+    }
+
+    #[test]
+    fn html_blocks_skips_icons_and_caps_images() {
+        let html = r#"<img src="https://e.com/icon.png" width="16"><img src="https://e.com/1.png"><img src="https://e.com/2.png"><img src="https://e.com/3.png"><img src="https://e.com/4.png"><img src="https://e.com/5.png"><p>tail text</p>"#;
+        let blocks = html_blocks(html, "https://e.com/");
+        assert_eq!(images(&blocks).len(), MAX_IMAGES);
+        assert!(
+            texts(&blocks).join(" ").contains("tail text"),
+            "text after the image cap must not be dropped"
+        );
+    }
+
+    #[test]
+    fn resolve_image_url_rejects_non_http() {
+        assert_eq!(
+            resolve_image_url("//cdn.example.com/a.png", "https://example.com/post"),
+            Some("https://cdn.example.com/a.png".to_string())
+        );
+        assert_eq!(resolve_image_url("data:image/png;base64,AA", "https://e.com"), None);
+        assert_eq!(resolve_image_url("javascript:alert(1)", "https://e.com"), None);
+        assert_eq!(resolve_image_url("file:///C:/a.png", "https://e.com"), None);
+    }
+}
+
 #[cfg(all(test, feature = "ui-tests"))]
 mod ui_tests {
     use super::*;
