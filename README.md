@@ -44,7 +44,7 @@ cargo run -p suba-cli -- read 12
 - 把 `.opml` 文件拖进窗口即可导入订阅；侧栏“导出 OPML…”用原生保存对话框导出；
 - 正文按纯文本排版，并内联显示前 4 张图片（加载中/失败都有状态）；更多图片可点原文链接或按 `o` 在浏览器查看；
 - 摘要型 RSS（例如 Aeon 的 “Read on Aeon”）会自动抓取原文全文并缓存，状态栏显示进度；`f` 可重试，`suba fulltext <id>` 供脚本使用；
-- 侧栏「订阅市场…」提供随包预置订阅（AI 官方动态、中文深度阅读、加密媒体、工程与技术），可只添加需要的源；CLI：`suba presets` / `suba preset-add ai-official`；
+- 侧栏「订阅市场…」（或按 `m`）提供随包预置订阅（AI 官方动态、中文深度阅读、加密媒体、工程与技术），可只添加需要的源；CLI：`suba presets` / `suba preset-add ai-official`；
 - 全文抓取仅供个人离线阅读，正文始终保留原文链接；
 - 远程模式：`SUBA_URL=http://host:7788 SUBA_TOKEN=... suba-ui.exe`。
 

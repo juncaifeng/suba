@@ -1090,6 +1090,22 @@ fn mark_selected(state: &mut State) -> bool {
     true
 }
 
+fn open_market(state: &mut State) {
+    state.help = false;
+    state.searching = false;
+    state.presets_open = true;
+    match state.client.presets() {
+        Ok(presets) => {
+            state.presets = presets;
+            state.notice = None;
+        }
+        Err(err) => {
+            state.presets.clear();
+            state.notice = Some(format!("读取预置失败：{err}"));
+        }
+    }
+}
+
 fn clipboard_text() -> Option<String> {
     #[cfg(windows)]
     {
@@ -1253,6 +1269,10 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
                 }
                 None => state.notice = Some("读不到剪贴板".to_string()),
             }
+            true
+        }
+        "m" => {
+            open_market(state);
             true
         }
         "f" => {
@@ -1429,6 +1449,20 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         ));
     }
 
+    let feed_nav = col()
+        .w_full()
+        .gap(2.0)
+        .scroll(ScrollSpec::default())
+        .child(feed_row(
+            state,
+            None,
+            "全部",
+            state.feeds.iter().map(|feed| feed.unread).sum(),
+            false,
+            theme,
+        ))
+        .children(nav);
+
     let sidebar = col()
         .w(232.0)
         .h_full()
@@ -1447,35 +1481,14 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
                 ),
         )
         .child(el().w_full().h(1.0).fill(theme.separator))
-        .child(feed_row(
-            state,
-            None,
-            "全部",
-            state.feeds.iter().map(|feed| feed.unread).sum(),
-            false,
-            theme,
-        ))
-        .children(nav)
-        .child(el().grow(1.0))
+        .child(feed_nav.w_full().grow(1.0).min_h(0.0))
+        .child(el().w_full().h(1.0).fill(theme.separator))
         .child(
             text("订阅市场…")
+                .key("market-entry")
                 .font(type_::LABEL)
                 .color(accent)
-                .on_press(|state: &mut State, _tx: &mut Tx| {
-                    state.help = false;
-                    state.searching = false;
-                    state.presets_open = true;
-                    match state.client.presets() {
-                        Ok(presets) => {
-                            state.presets = presets;
-                            state.notice = None;
-                        }
-                        Err(err) => {
-                            state.presets.clear();
-                            state.notice = Some(format!("读取预置失败：{err}"));
-                        }
-                    }
-                }),
+                .on_press(|state: &mut State, _tx: &mut Tx| open_market(state)),
         )
         .child(
             text("导出 OPML…")
@@ -1813,6 +1826,7 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
         ("j / k ↓ / ↑", "在文章间移动"),
         ("Enter", "标记已读"),
         ("s", "星标 / 取消星标"),
+        ("m", "打开订阅市场（预置订阅包）"),
         ("f", "抓取原文全文（失败时可重试）"),
         ("o", "在浏览器打开原文"),
         ("r", "刷新当前源（未选源则全部）"),
@@ -2442,6 +2456,36 @@ mod ui_tests {
             mods: Mods::default(),
         });
         rt.frame(now);
+    }
+
+    #[test]
+    fn market_entry_stays_visible_with_many_feeds() {
+        let mut state = demo_state();
+        let base = state.feeds.clone();
+        for index in 0..48 {
+            let mut feed = base[index % base.len()].clone();
+            feed.id = 100 + index as i64;
+            feed.title = format!("Feed {index}");
+            feed.folder_id = None;
+            state.feeds.push(feed);
+        }
+        let mut rt = Runtime::new(
+            state,
+            view,
+            (1180.0, 760.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        rt.frame(0.0);
+        let (_, y) = rt
+            .find("market-entry")
+            .expect("market entry must be laid out");
+        assert!(
+            y > 0.0 && y < 760.0,
+            "market entry must stay inside the window, got y={y}"
+        );
     }
 
     #[test]
