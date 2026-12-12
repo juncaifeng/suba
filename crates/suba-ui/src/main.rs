@@ -2496,6 +2496,8 @@ mod ui_tests {
             r#"<p>article with a picture</p><img src="http://127.0.0.1:{port}/image.png">"#
         );
         state.items[0].summary.clear();
+        // No link: keeps the automatic full-text fetch out of this image test.
+        state.items[0].link.clear();
         state.sel = 0;
         state.image_cache = Some(ImageCache::new(Arc::new(|| {})));
         state.wake = Some(Arc::new(|| {}));
