@@ -160,6 +160,8 @@ Rune 是 GPU 即时布局框架（`anomalyco/rune`，git rev 固定）。要点�
 | 项 | 现状 | 下一步 |
 | --- | --- | --- |
 | 正文渲染 | 纯文本段落 | 块级渲染（标题/列表/代码/图片） |
+| UI 搜索 | CLI/API 提供 | 接入 `rune-kit::TextInput`，搜索框 + 结果列表 |
+| 分发 | zip | 图标、安装器、自动更新 |
 | 脚本采集 | 不支持 | 沙箱 JS / WASM，独立进程 |
 | 搜索 | LIKE | FTS5 trigram 或 tantivy |
 | 同步 | 单机 | WebDAV / S3 快照 |

@@ -26,3 +26,12 @@ Compress-Archive -Path "$out/*" -DestinationPath $zip -Force
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $Name.zip" | Set-Content "$zip.sha256"
 Write-Host "packaged $zip ($hash)"
+
+# Smoke the packaged binary: a zip that cannot start is worse than no release.
+$verify = "dist/_verify-$Name"
+Expand-Archive $zip -DestinationPath $verify -Force
+& "$verify/suba.exe" --version
+if ($LASTEXITCODE -ne 0) { throw "packaged suba.exe failed to start" }
+if (-not (Test-Path "$verify/suba-ui.exe")) { throw "packaged zip is missing suba-ui.exe" }
+Remove-Item $verify -Recurse -Force
+Write-Host "verified packaged suba.exe and suba-ui.exe"
