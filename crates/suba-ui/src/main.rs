@@ -213,12 +213,32 @@ impl State {
                 wake_once(&boot_wake);
                 return;
             }
-            set_status(&status, "正在读取订阅与文章…");
             let client = Client::new(&base, read_token())
                 .unwrap_or_else(|_| Client::new(&base, "").expect("http client"));
             if let Ok(mut slot) = boot_client.lock() {
                 *slot = Some(client.clone());
             }
+            if !local {
+                set_status(&status, format!("正在连接 {base}…"));
+                if let Err(err) = client.health() {
+                    clear_status(&status);
+                    publish(
+                        &shared,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        Some(format!(
+                            "无法连接 {base}：{err}。确认服务已启动，或检查 SUBA_URL / SUBA_TOKEN。"
+                        )),
+                        None,
+                        None,
+                        &None,
+                    );
+                    wake_once(&boot_wake);
+                    return;
+                }
+            }
+            set_status(&status, "正在读取订阅与文章…");
             let (folders, feeds, items, error) = load(&client, None, false);
             clear_status(&status);
             publish(&shared, folders, feeds, items, error, None, None, &None);
@@ -811,7 +831,10 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
             state.searching = snapshot.search.is_some();
             state.search_query = snapshot.search.clone().unwrap_or_default();
             state.error = snapshot.error.clone();
-            state.notice = snapshot.notice.clone();
+            // Silent background reloads carry no notice; keep the last receipt on screen.
+            if snapshot.notice.is_some() {
+                state.notice = snapshot.notice.clone();
+            }
             state.busy = false;
             state.booting = false;
             if let Some(id) = state.sel_feed {
@@ -1564,6 +1587,7 @@ fn feed_row(
             s.searching = false;
             s.search_query.clear();
             s.confirm_delete = None;
+            s.notice = None;
             s.pending = Some(Action::Reload(id));
         })
 }
