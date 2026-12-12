@@ -86,6 +86,7 @@ struct State {
     search_query: String,
     searching: bool,
     hover: Option<String>,
+    last_auto_reload: f64,
 }
 
 impl State {
@@ -135,6 +136,7 @@ impl State {
             search_query: String::new(),
             searching: false,
             hover: None,
+            last_auto_reload: 0.0,
         };
         state.refresh_reader();
         state
@@ -270,6 +272,7 @@ fn demo_state() -> State {
         search_query: String::new(),
         searching: false,
         hover: None,
+        last_auto_reload: 0.0,
     };
     state.refresh_reader();
     state
@@ -334,13 +337,26 @@ fn spawn_action(state: &State, action: Action) {
             publish(&shared, folders, feeds, items, error, None, None, &wake);
         }
         Action::Refresh(scope) => {
+            let mut inserted = 0i64;
+            let mut failed = 0i64;
             if let Some(id) = scope {
-                let _ = client.refresh_feed(id);
+                match client.refresh_feed(id) {
+                    Ok(new_items) => inserted += new_items,
+                    Err(_) => failed += 1,
+                }
             } else if let Ok(feeds) = client.feeds() {
                 for feed in feeds {
-                    let _ = client.refresh_feed(feed.id);
+                    match client.refresh_feed(feed.id) {
+                        Ok(new_items) => inserted += new_items,
+                        Err(_) => failed += 1,
+                    }
                 }
             }
+            let notice = if failed > 0 {
+                format!("刷新完成：+{inserted} 条，{failed} 个源失败")
+            } else {
+                format!("刷新完成：+{inserted} 条")
+            };
             let (folders, feeds, items, error) =
                 load(&client, scope.or(current_feed), unread_only);
             publish(
@@ -349,7 +365,7 @@ fn spawn_action(state: &State, action: Action) {
                 feeds,
                 items,
                 error,
-                Some("刷新完成".to_string()),
+                Some(notice),
                 None,
                 &wake,
             );
@@ -646,6 +662,14 @@ fn poll(state: &mut State, _now: f64, _tx: &mut Tx) -> bool {
     if changed {
         state.refresh_reader();
     }
+
+    // The server's scheduler collects in the background; poll the local API so new
+    // items and unread counts show up without a manual refresh.
+    if state.pending.is_none() && !state.busy && now - state.last_auto_reload >= 10.0 {
+        state.last_auto_reload = now;
+        spawn_action(state, Action::Reload(state.sel_feed));
+    }
+
     changed
 }
 
@@ -1012,12 +1036,19 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     } else {
         state.selected_feed_title()
     };
+    let synced_at = state.feeds.iter().filter_map(|feed| feed.last_fetch).max();
     let count = if state.busy {
-        "刷新中…".to_string()
-    } else if state.unread_only {
-        format!("未读 · {} 篇", state.items.len())
+        "同步中…".to_string()
     } else {
-        format!("{} 篇", state.items.len())
+        let prefix = if state.unread_only { "未读 · " } else { "" };
+        match synced_at {
+            Some(at) => format!(
+                "{prefix}{} 篇 · {} 同步",
+                state.items.len(),
+                at.with_timezone(&chrono::Local).format("%H:%M")
+            ),
+            None => format!("{prefix}{} 篇", state.items.len()),
+        }
     };
 
     let command_input = TextInput::new(&state.command)
@@ -1343,6 +1374,46 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                     .color(theme.text_secondary),
             ];
         }
+        if let Some(feed_id) = state.sel_feed {
+            if let Some(feed) = state.feeds.iter().find(|feed| feed.id == feed_id) {
+                let mut empty = vec![
+                    text(format!("「{}」暂无文章", feed.title))
+                        .wrap()
+                        .w_full()
+                        .font(TextStyle::new(20.0, 600.0))
+                        .color(theme.text),
+                    text(match feed.last_fetch {
+                        Some(at) => format!(
+                            "上次抓取：{}",
+                            at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M")
+                        ),
+                        None => "还没有抓取记录".to_string(),
+                    })
+                    .wrap()
+                    .w_full()
+                    .font(type_::LABEL)
+                    .color(theme.text_secondary),
+                ];
+                if let Some(err) = &feed.last_error {
+                    empty.push(
+                        text(format!("源错误：{err}"))
+                            .wrap()
+                            .w_full()
+                            .font(type_::LABEL)
+                            .color(tok::accent(2, state.dark)),
+                    );
+                }
+                empty.push(
+                    text("按 r 立即刷新；之后会自动同步。")
+                        .wrap()
+                        .w_full()
+                        .font(type_::BODY)
+                        .color(theme.text_secondary),
+                );
+                return empty;
+            }
+        }
+
         return vec![
             text("欢迎使用 suba")
                 .wrap()
