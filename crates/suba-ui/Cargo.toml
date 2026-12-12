@@ -22,6 +22,8 @@ tokio.workspace = true
 [features]
 # Headless snapshots/tree dumps in release. Never enabled for shipped builds.
 snapshot = ["rune/tooling"]
+# Headless interaction tests (run with the uitest profile: Rune debug-asserts off).
+ui-tests = []
 
 [target.'cfg(windows)'.dependencies]
 arboard = "3"

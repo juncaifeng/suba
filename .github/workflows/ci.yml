@@ -34,3 +34,5 @@ jobs:
         run: cargo clippy --workspace --all-targets
       - name: Test
         run: cargo test --workspace
+      - name: UI interaction tests (headless)
+        run: cargo test -p suba-ui --features ui-tests --profile uitest

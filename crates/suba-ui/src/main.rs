@@ -1452,7 +1452,7 @@ fn main() {
     });
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ui-tests"))]
 mod ui_tests {
     use super::*;
     use rune::{Env, Mods, Runtime};
