@@ -66,6 +66,12 @@
   - 同一篇重复请求由本地缓存直接返回。
 - 提取器规则：优先 `article` / `[class*=dropcap|prose|article-body|post-content|entry-content|markdown-body]` / `[role=main]` / `main`；剔除 nav/header/footer/aside，保留段落、小标题、引用、列表与最多 6 张图片。
 - 失败路径：摘要 < 400 字且无可读容器时返回“未能从原文页面提取正文…可以先按 o 在浏览器打开”，不写入空内容。
+- 真机 UI（v0.4.0 dev）：
+  - 侧栏「订阅市场…」打开预置面板，4 个包、每个源都有「添加」，整包有「添加全部」；
+  - 点击 AI 官方动态「添加全部」后侧栏出现 DeepSeek / OpenAI / DeepMind 三个源，底部回执 `已添加 3 个源`；
+  - 选中 DeepSeek-V4 文章，阅读区自动从 4 词摘要替换为完整正文（段落 + 表格/图表），状态栏先显示“正在抓取全文…”；
+  - 全文正文里的图片随后加载为 `图像` 节点（修复了“全文替换后不触发图片加载”的问题）；
+  - 临时截图：`fulltext-ui.png`、`market-ui.png`（本机验收目录）。
 
 ### 真实站点抽样（v0.3.8 / v0.3.9，10 源 + 3 个 recipe）
 
