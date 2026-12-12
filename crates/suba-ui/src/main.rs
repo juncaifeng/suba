@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -83,6 +84,8 @@ struct State {
     dark: bool,
     confirm_delete: Option<i64>,
     command: TextEdit,
+    focus_command: Cell<bool>,
+    focus_seq: u64,
     search_query: String,
     searching: bool,
     hover: Option<String>,
@@ -132,6 +135,8 @@ impl State {
             dark: true,
             confirm_delete: None,
             command: TextEdit::new(""),
+            focus_command: Cell::new(false),
+            focus_seq: 0,
             search_query: String::new(),
             searching: false,
             hover: None,
@@ -267,6 +272,8 @@ fn demo_state() -> State {
         dark: true,
         confirm_delete: None,
         command: TextEdit::new(""),
+        focus_command: Cell::new(false),
+        focus_seq: 0,
         search_query: String::new(),
         searching: false,
         hover: None,
@@ -781,7 +788,9 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     if matches!(&event.key, Key::Text(t) if t.as_str() == "/") {
-        tx.focus("command", true);
+        // Remount the field under a fresh parent key: autofocus only fires on mount.
+        state.focus_command.set(true);
+        state.focus_seq += 1;
         return true;
     }
 
@@ -1025,7 +1034,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         format!("{} 篇", state.items.len())
     };
 
-    let command_input = TextInput::new(&state.command)
+    let mut command_builder = TextInput::new(&state.command)
         .label("搜索文章或订阅地址")
         .placeholder("搜索文章，或粘贴站点 / Feed 地址后回车")
         .width(None)
@@ -1048,9 +1057,14 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             } else {
                 false
             }
-        })
-        .build(&kit)
-        .key("command");
+        });
+    if state.focus_command.replace(false) {
+        command_builder = command_builder.autofocus();
+    }
+    let command_input = col()
+        .key(format!("command-slot-{}", state.focus_seq))
+        .w_full()
+        .child(command_builder.build(&kit).key("command"));
 
     let list_header = col()
         .w_full()
