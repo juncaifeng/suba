@@ -827,14 +827,25 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     let accent = tok::accent(0, state.dark);
     let kit = Kit::neutral(state.dark);
 
-    let footer = match (&state.error, &state.notice) {
-        (Some(err), _) => text(err.clone())
+    let selected_error = state
+        .sel_feed
+        .and_then(|id| state.feeds.iter().find(|feed| feed.id == id))
+        .and_then(|feed| feed.last_error.clone());
+    let footer = if let Some(err) = &state.error {
+        text(err.clone())
             .font(type_::LABEL)
-            .color(tok::accent(2, state.dark)),
-        (None, Some(notice)) => text(notice.clone()).font(type_::LABEL).color(theme.text_secondary),
-        (None, None) => text("a 订阅  ·  u 未读  ·  ? 帮助")
+            .color(tok::accent(2, state.dark))
+    } else if let Some(notice) = &state.notice {
+        text(notice.clone()).font(type_::LABEL).color(theme.text_secondary)
+    } else if let Some(err) = &selected_error {
+        text(format!("源错误：{err}"))
+            .truncate()
             .font(type_::LABEL)
-            .color(theme.text_secondary),
+            .color(tok::accent(2, state.dark))
+    } else {
+        text("a 订阅  ·  u 未读  ·  ? 帮助")
+            .font(type_::LABEL)
+            .color(theme.text_secondary)
     };
 
     let mut nav: Vec<El> = Vec::new();
@@ -859,6 +870,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
                 Some(feed.id),
                 feed.title.as_str(),
                 feed.unread,
+                feed.last_error.is_some(),
                 theme,
             ));
         }
@@ -869,6 +881,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             Some(feed.id),
             feed.title.as_str(),
             feed.unread,
+            feed.last_error.is_some(),
             theme,
         ));
     }
@@ -896,6 +909,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             None,
             "全部",
             state.feeds.iter().map(|feed| feed.unread).sum(),
+            false,
             theme,
         ))
         .children(nav)
@@ -1088,7 +1102,14 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .child(reader)
 }
 
-fn feed_row(state: &State, id: Option<i64>, title: &str, unread: i64, theme: tok::Theme) -> El {
+fn feed_row(
+    state: &State,
+    id: Option<i64>,
+    title: &str,
+    unread: i64,
+    error: bool,
+    theme: tok::Theme,
+) -> El {
     let selected = state.sel_feed == id;
     let label = if unread > 0 {
         format!("{title}  ({unread})")
@@ -1111,7 +1132,25 @@ fn feed_row(state: &State, id: Option<i64>, title: &str, unread: i64, theme: tok
         } else {
             theme.card
         })
-        .child(text(label).truncate().font(type_::BODY).color(theme.text))
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(
+                    text(label)
+                        .truncate()
+                        .grow(1.0)
+                        .font(type_::BODY)
+                        .color(theme.text),
+                )
+                .children(if error {
+                    vec![text("!")
+                        .font(type_::LABEL)
+                        .color(tok::accent(2, true))]
+                } else {
+                    Vec::new()
+                }),
+        )
         .on_hover_change(move |s: &mut State, on: bool, _tx: &mut Tx| {
             if on {
                 s.hover = Some(hover_key.clone());
