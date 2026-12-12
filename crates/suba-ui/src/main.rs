@@ -1451,3 +1451,74 @@ fn main() {
         }
     });
 }
+
+#[cfg(test)]
+mod ui_tests {
+    use super::*;
+    use rune::{Env, Mods, Runtime};
+
+    fn runtime() -> Runtime<State> {
+        Runtime::new(
+            demo_state(),
+            view,
+            (1180.0, 760.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        )
+    }
+
+    fn key(rt: &mut Runtime<State>, key: Key) {
+        rt.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+    }
+
+    #[test]
+    fn slash_focuses_the_command_bar_and_enter_searches() {
+        let mut rt = runtime();
+        rt.frame(0.0);
+
+        key(&mut rt, Key::Text("/".to_string()));
+        rt.frame(1.0 / 60.0);
+
+        for ch in "one".chars() {
+            key(&mut rt, Key::Text(ch.to_string()));
+        }
+        key(&mut rt, Key::Enter);
+
+        assert_eq!(rt.state.command.text, "one", "typing after / must reach the command bar");
+        assert!(rt.state.searching, "Enter must switch the list into search mode");
+        assert!(
+            matches!(&rt.state.pending, Some(Action::Search(q)) if q == "one"),
+            "Enter must queue a search for the typed text"
+        );
+    }
+
+    #[test]
+    fn dropping_an_opml_file_queues_an_import() {
+        let mut rt = runtime();
+        rt.frame(0.0);
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/sample.opml");
+        rt.drag_files(vec![path.clone()], Some((600.0, 400.0)));
+        rt.drag_files_to(Some((600.0, 400.0)));
+        rt.drop_files(vec![path], Some((600.0, 400.0)));
+
+        assert!(
+            rt.state
+                .notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("正在导入")),
+            "drop must show the import notice, got {:?}",
+            rt.state.notice
+        );
+        assert!(
+            matches!(rt.state.pending, Some(Action::ImportOpml(_))),
+            "drop must queue the OPML import"
+        );
+    }
+}
