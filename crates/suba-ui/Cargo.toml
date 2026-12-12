@@ -26,5 +26,8 @@ snapshot = ["rune/tooling"]
 [target.'cfg(windows)'.dependencies]
 arboard = "3"
 
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
+
 [lints]
 workspace = true
