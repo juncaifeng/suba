@@ -1854,9 +1854,9 @@ fn fetch_image(url: &str) -> Option<Vec<u8>> {
 fn html_blocks(html: &str, link: &str) -> Vec<Block> {
     static IMG: OnceLock<regex::Regex> = OnceLock::new();
     static SRC: OnceLock<regex::Regex> = OnceLock::new();
-    let img = IMG.get_or_init(|| regex::Regex::new(r"(?is)<img[^>]*>").expect("img regex"));
+    let img = IMG.get_or_init(|| regex::Regex::new(r"(?is)<img\b[^>]*>").expect("img regex"));
     let src = SRC.get_or_init(|| {
-        regex::Regex::new(r#"(?i)srcs*=s*(?:"([^"]*)"|'([^']*)'|([^s>]+))"#)
+        regex::Regex::new(r#"(?i)\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#)
             .expect("src regex")
     });
     let mut blocks = Vec::new();
@@ -1903,7 +1903,7 @@ fn push_text_blocks(blocks: &mut Vec<Block>, html: &str) {
 fn has_small_dimension(tag: &str) -> bool {
     static DIM: OnceLock<regex::Regex> = OnceLock::new();
     let dim = DIM.get_or_init(|| {
-        regex::Regex::new(r#"(?i)(?:width|height)s*=s*["']?s*(d{1,4})"#).expect("dim regex")
+        regex::Regex::new(r#"(?i)\b(?:width|height)\s*=\s*["']?\s*(\d{1,4})"#).expect("dim regex")
     });
     dim.captures_iter(tag)
         .filter_map(|captures| captures.get(1))
