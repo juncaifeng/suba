@@ -64,7 +64,7 @@
 - [x] `dev` 滚动预发布可在 Windows 上构建出 `suba.exe` + `suba-ui.exe`。
 - [x] `v*.*.*` tag 产出带 sha256 的 Release。
 - [x] `smoke` 确定性端到端：本地 fixture 上 RSS + recipe 市场（sha256）+ OPML 往返 + 已读状态。
-- [ ] 真实站点冒烟：GitHub runner 出口访问 HN/少数派/阮一峰被站点或中间层拦截，需在本地网络人工验证。
+- [x] 真实站点冒烟：本地网络完成 10 源抽样（runner 出口仍受站点/中间层限制，抽样改在本地真机完成）。
 - [x] 无本地构建依赖；所有制品来自 GitHub Actions。
 - [x] UI 视觉验收：headless 截图（`snapshot` workflow）已检查：分组、未读、换行、星标。
 - [x] 真机启动/渲染/UIA/点击验收（v0.2.1 发布包，Windows）：窗口 1164×721、39 个 UIA 节点、点击未读文章后未读数 5 → 4。
@@ -73,7 +73,6 @@
 - [x] 正文内联图片：真机截图 + CI 端到端下载/解码测试（v0.3.8 dev）。
 - [x] 真实交互：资源管理器拖入 OPML、j/k、列表与正文滚轮、剪贴板订阅、`o` 打开浏览器（v0.3.8 发布包，见 `docs/VERIFICATION.md`）。
 - [x] 真实站点抽样 10 个 + 3 个 recipe（v0.3.8/0.3.9）：9/10 直接订阅成功，无 RSS 站点返回可读错误；3/3 recipe 成功；12 源 586 条、47 条含图，真机图片渲染通过。CoinDesk 刷新被上游 429 限流，已正确标记。详见 `docs/VERIFICATION.md`。
-- [ ] 真实站点抽样 10 个，recipe 命中率记录。
 
 ## 指标（首版人工观察）
 
