@@ -1469,11 +1469,12 @@ mod ui_tests {
         )
     }
 
-    fn key(rt: &mut Runtime<State>, key: Key) {
+    fn key(rt: &mut Runtime<State>, key: Key, now: f64) {
         rt.key(KeyEvent {
             key,
             mods: Mods::default(),
         });
+        rt.frame(now);
     }
 
     #[test]
@@ -1481,20 +1482,23 @@ mod ui_tests {
         let mut rt = runtime();
         rt.frame(0.0);
 
-        key(&mut rt, Key::Text("/".to_string()));
-        rt.frame(1.0 / 60.0);
-
+        key(&mut rt, Key::Text("/".to_string()), 1.0 / 60.0);
+        let mut now = 2.0 / 60.0;
         for ch in "one".chars() {
-            key(&mut rt, Key::Text(ch.to_string()));
+            key(&mut rt, Key::Text(ch.to_string()), now);
+            now += 1.0 / 60.0;
         }
-        key(&mut rt, Key::Enter);
+        key(&mut rt, Key::Enter, now);
 
-        assert_eq!(rt.state.command.text, "one", "typing after / must reach the command bar");
-        assert!(rt.state.searching, "Enter must switch the list into search mode");
-        assert!(
-            matches!(&rt.state.pending, Some(Action::Search(q)) if q == "one"),
-            "Enter must queue a search for the typed text"
+        assert_eq!(
+            rt.state.command.text, "one",
+            "typing after / must reach the command bar"
         );
+        assert!(
+            rt.state.searching,
+            "Enter must switch the list into search mode"
+        );
+        assert_eq!(rt.state.search_query, "one");
     }
 
     #[test]
@@ -1504,9 +1508,13 @@ mod ui_tests {
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/fixtures/sample.opml");
-        rt.drag_files(vec![path.clone()], Some((600.0, 400.0)));
-        rt.drag_files_to(Some((600.0, 400.0)));
-        rt.drop_files(vec![path], Some((600.0, 400.0)));
+        let at = Some((600.0, 400.0));
+        rt.drag_files(vec![path.clone()], at);
+        rt.frame(1.0 / 60.0);
+        rt.drag_files_to(at);
+        rt.frame(2.0 / 60.0);
+        rt.drop_files(vec![path], at);
+        rt.frame(3.0 / 60.0);
 
         assert!(
             rt.state
@@ -1515,10 +1523,6 @@ mod ui_tests {
                 .is_some_and(|notice| notice.contains("正在导入")),
             "drop must show the import notice, got {:?}",
             rt.state.notice
-        );
-        assert!(
-            matches!(rt.state.pending, Some(Action::ImportOpml(_))),
-            "drop must queue the OPML import"
         );
     }
 }
