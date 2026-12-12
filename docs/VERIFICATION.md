@@ -56,7 +56,37 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
-### 真实交互（通过，v0.3.8 发布包）
+### 真实站点抽样（v0.3.8 / v0.3.9，10 源 + 3 个 recipe）
+
+数据目录为临时目录，服务端走本地代理；每源记录订阅、刷新、`last_error` 与正文图片。
+
+| 源 | 方式 | 结果 | 条目 | 含图片 | 备注 |
+|---|---|---|---|---|---|
+| 少数派 | RSS | 成功 | 10 | 0 | 正文无 `<img>` |
+| Hacker News | 站点（自动发现） | 成功 | 30 | 0 | 自动发现到 /rss |
+| V2EX | 站点（自动发现） | 成功 | 50 | 14 | 自动发现到技术节点 RSS |
+| Cointelegraph | RSS | 成功 | 30 | 30 | 真机图片渲染通过 |
+| CoinDesk | RSS | 订阅成功 | 25 | 0 | 刷新被上游限流（HTTP 429） |
+| Decrypt | RSS | 成功 | 37 | 0 | |
+| FT | RSS | 成功 | 11 | 0 | |
+| The Economist | RSS | 成功 | 300 | 0 | |
+| 阮一峰 | Atom | 成功 | 3 | 3 | |
+| GitHub Trending | 站点 | 失败（预期） | - | - | 返回可读错误“没有找到可订阅的 Feed；可以安装 recipe 后重试” |
+| GitHub Search | recipe | 成功 | 30 | - | 0.3.9 起无需 `--recipe` 也自动命中 |
+| HN 首页 | recipe | 成功 | 30 | - | |
+| V2EX 首页 | recipe | 成功 | 30 | - | |
+
+- 汇总：12 个订阅源、586 条文章、47 条正文含图片。
+- 真机 UI：Cointelegraph 文章正文出现 `图像 ID: image-56-0`（498×220），截图中可见真实配图。
+- CoinDesk 刷新失败后：源行显示红色 `!`，底部显示 `源错误：... 429 Too Many Requests`；头部仍显示上次成功同步的 `25 篇 · 22:26`。
+
+#### 抽样中发现并修复（v0.3.9）
+
+1. **刷新失败不留痕**：`refresh_feed` 直接返回错误，未写 `last_error`，侧栏永远不会出现 `!`，指标也无法统计。现在失败会记录完整原因，`last_fetch` 只保留成功时间。
+2. **JSON API 被误判为 Feed**：GitHub Search 这类 `items` 数组被 `probe` 当成 JSONFeed，导致“parse feed document”，即使装了 recipe 也用不上。现在只认 JSONFeed 标记，JSON API 会走匹配的 recipe。
+3. **自带 recipe 不生效**：安装包 `recipes/*.json` 原先只随包分发，数据目录为空时离线不可用。现在首次启动会把缺失的 recipe 复制到数据目录，且不覆盖用户已安装/修改的版本。
+
+### 之前：真实交互（v0.3.8 发布包）
 
 - **拖入 OPML**：从资源管理器把 `tests/fixtures/sample.opml` 拖进窗口，侧栏出现 `Fixture feeds / Fixture feed`，底部提示 `已导入 1 个订阅`。
   - 测试注意：本机 agent 以 High 完整性运行，Windows 禁止 Medium 的 Explorer 向 High 窗口拖放；测试时用 `/separate` 启动了一个同完整性 Explorer。普通用户（Medium→Medium）不受影响。

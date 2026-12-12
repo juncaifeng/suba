@@ -4,6 +4,7 @@
 
 - **修复刷新失败不留痕**：抓取失败现在写入该源的 `last_error`（含上游状态/原因），侧栏显示 `!`；`last_fetch` 保持上次成功时间，不再把失败当成同步成功。
 - **修复自带 recipe 未生效**：安装包 `recipes/*.json` 会在首次启动时复制到数据目录（不覆盖已安装/已修改的 recipe），离线也能直接 `suba add <站点> --recipe <id>`。
+- **修复 JSON API 被误判为 Feed**：只有真正的 JSONFeed 才按 Feed 解析；GitHub Search 等 JSON API 现在会自动使用匹配的 recipe（不需要 `--recipe`）。
 - **真实站点抽样**：10 个真实源中 9 个订阅成功；无 RSS 的 GitHub Trending 返回可读错误；3 个 recipe 源（HN / V2EX / GitHub Search）抓取成功。CoinDesk 刷新被上游限流（HTTP 429/500），现在会正确标记到源上。
 
 ## v0.3.8 — 2026-12-12
