@@ -155,15 +155,15 @@ impl Client {
     }
 
     pub fn presets(&self) -> Result<Vec<Preset>> {
-        self.json(self.get("/presets").send()?)
+        self.json(self.get("/api/v1/presets").send()?)
     }
 
     pub fn install_preset(&self, id: &str) -> Result<Value> {
-        self.json(self.post(&format!("/presets/{id}")).send()?)
+        self.json(self.post(&format!("/api/v1/presets/{id}")).send()?)
     }
 
     pub fn fetch_fulltext(&self, id: i64) -> Result<Item> {
-        self.json(self.post(&format!("/items/{id}/fulltext")).send()?)
+        self.json(self.post(&format!("/api/v1/items/{id}/fulltext")).send()?)
     }
 
     pub fn patch_item(&self, id: i64, body: &ItemPatch) -> Result<Item> {
