@@ -1492,6 +1492,27 @@ mod ui_tests {
     }
 
     #[test]
+    fn focus_request_remounts_and_focuses_the_command_bar() {
+        let mut rt = runtime();
+        rt.frame(0.0);
+
+        rt.state.focus_command.set(true);
+        rt.state.focus_seq += 1;
+        rt.frame(1.0 / 60.0);
+        rt.frame(2.0 / 60.0);
+
+        let focused = rt
+            .elements()
+            .into_iter()
+            .find(|element| element.focused)
+            .map(|element| element.path);
+        assert!(
+            focused.is_some(),
+            "the remounted command bar must take focus, focused={focused:?}"
+        );
+    }
+
+    #[test]
     fn clicking_the_command_bar_and_typing_searches() {
         let mut rt = runtime();
         rt.frame(0.0);
