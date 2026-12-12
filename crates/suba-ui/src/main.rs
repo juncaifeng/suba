@@ -1755,7 +1755,11 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
 
 fn image_block(state: &State, theme: tok::Theme, index: usize, url: &str) -> El {
     let key = format!("image-{}-{index}", state.image_item.unwrap_or(0));
-    if let Some(image) = state.images.get(url) {
+    let image_error = state
+        .images
+        .get(url)
+        .is_some_and(|image| image.error().is_some());
+    if let Some(image) = state.images.get(url).filter(|image| image.error().is_none()) {
         return el()
             .key(key)
             .w_full()
@@ -1764,7 +1768,7 @@ fn image_block(state: &State, theme: tok::Theme, index: usize, url: &str) -> El 
             .fill(theme.card)
             .pixels_fit(image.pixels(), SurfaceFit::Fit);
     }
-    let label = if state.image_failed.contains(url) {
+    let label = if state.image_failed.contains(url) || image_error {
         "图片加载失败 · 打开原文查看"
     } else {
         "图片加载中…"
@@ -1823,6 +1827,18 @@ fn fetch_image(url: &str) -> Option<Vec<u8>> {
     let resp = client.get(url).send().ok()?;
     if !resp.status().is_success() {
         return None;
+    }
+    if let Some(content_type) = resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+    {
+        let content_type = content_type.to_ascii_lowercase();
+        if !content_type.starts_with("image/")
+            && !content_type.starts_with("application/octet-stream")
+        {
+            return None;
+        }
     }
     if resp.content_length().is_some_and(|len| len > MAX_IMAGE_BYTES) {
         return None;
