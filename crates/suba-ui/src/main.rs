@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -39,6 +40,7 @@ enum Action {
     DeleteFeed(i64),
     MarkAllRead(Option<i64>),
     Search(String),
+    ImportOpml(PathBuf),
 }
 
 impl Action {
@@ -51,6 +53,7 @@ impl Action {
                 | Action::DeleteFeed(_)
                 | Action::MarkAllRead(_)
                 | Action::Search(_)
+                | Action::ImportOpml(_)
         )
     }
 }
@@ -450,6 +453,55 @@ fn spawn_action(state: &State, action: Action) {
                         Some(err.to_string()),
                         None,
                         Some(query),
+                        &wake,
+                    );
+                }
+            }
+        }
+        Action::ImportOpml(path) => {
+            let imported = std::fs::read(&path).map_err(|err| err.to_string());
+            match imported {
+                Ok(bytes) => match client.import_opml(&bytes) {
+                    Ok(count) => {
+                        let (folders, feeds, items, error) =
+                            load(&client, current_feed, unread_only);
+                        publish(
+                            &shared,
+                            folders,
+                            feeds,
+                            items,
+                            error,
+                            Some(format!("已导入 {count} 个订阅")),
+                            None,
+                            &wake,
+                        );
+                    }
+                    Err(err) => {
+                        log_line(&format!("import {}: {err}", path.display()));
+                        let (folders, feeds, items, error) =
+                            load(&client, current_feed, unread_only);
+                        publish(
+                            &shared,
+                            folders,
+                            feeds,
+                            items,
+                            error.or(Some(format!("导入失败：{err}"))),
+                            None,
+                            None,
+                            &wake,
+                        );
+                    }
+                },
+                Err(err) => {
+                    log_line(&format!("read {}: {err}", path.display()));
+                    publish(
+                        &shared,
+                        client.folders().unwrap_or_default(),
+                        client.feeds().unwrap_or_default(),
+                        Vec::new(),
+                        Some(format!("读不到 OPML 文件：{err}")),
+                        None,
+                        None,
                         &wake,
                     );
                 }
@@ -1095,6 +1147,21 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(theme.bg)
+        .on_drop_files(|state: &mut State, paths: &[PathBuf], _tx: &mut Tx| {
+            let opml = paths.iter().find(|path| {
+                path.extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("opml") || ext.eq_ignore_ascii_case("xml"))
+                    .unwrap_or(false)
+            });
+            match opml {
+                Some(path) => {
+                    state.notice = Some(format!("正在导入 {}", path.display()));
+                    state.pending = Some(Action::ImportOpml(path.clone()));
+                }
+                None => state.notice = Some("请拖入一个 .opml 文件".to_string()),
+            }
+        })
         .child(sidebar)
         .child(el().w(1.0).h_full().fill(theme.separator))
         .child(list)
@@ -1173,6 +1240,7 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
     let rows = [
         ("顶部输入框", "回车搜索文章，或粘贴站点 / Feed 地址订阅"),
         ("a", "从剪贴板订阅（复制站点或 Feed 链接）"),
+        ("拖入 .opml", "导入 OPML 订阅（也可以拖 .xml）"),
         ("j / k ↓ / ↑", "在文章间移动"),
         ("Enter", "标记已读"),
         ("s", "星标 / 取消星标"),
@@ -1243,7 +1311,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                 .w_full()
                 .font(TextStyle::new(26.0, 600.0))
                 .color(theme.text),
-            text("在顶部输入框粘贴站点或 Feed 地址后回车；也可以复制后按 a 订阅。按 ? 查看快捷键。")
+            text("在顶部输入框粘贴站点或 Feed 地址后回车；也可以复制后按 a 订阅，或把 .opml 文件拖进窗口。按 ? 查看快捷键。")
                 .wrap()
                 .w_full()
                 .font(TextStyle::new(15.0, 400.0).lh(24.0))
