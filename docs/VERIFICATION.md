@@ -56,6 +56,17 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
+### 全文抓取与订阅市场（v0.4.0 dev，真实站点）
+
+- 预置 API：`GET /api/v1/presets` 返回 4 个包；`POST /api/v1/presets/ai-official` 3 源全部成功（2.7s），`cn-reading` 4 源全部成功（2.9s）。
+- DeepSeek：`POST /presets/ai-official` 后生成 `kind=recipe, recipe=deepseek-news`，抓到 4 条官方动态；无 `last_error`。
+- 全文抓取（真实站点）：
+  - DeepSeek-V4 预览文章：摘要 4 词 → 正文 209 词，含正文图片；
+  - Aeon `The vindication of Ernst Mach?`：摘要 29 词 → 正文 3438 词，含正文图片；
+  - 同一篇重复请求由本地缓存直接返回。
+- 提取器规则：优先 `article` / `[class*=dropcap|prose|article-body|post-content|entry-content|markdown-body]` / `[role=main]` / `main`；剔除 nav/header/footer/aside，保留段落、小标题、引用、列表与最多 6 张图片。
+- 失败路径：摘要 < 400 字且无可读容器时返回“未能从原文页面提取正文…可以先按 o 在浏览器打开”，不写入空内容。
+
 ### 真实站点抽样（v0.3.8 / v0.3.9，10 源 + 3 个 recipe）
 
 数据目录为临时目录，服务端走本地代理；每源记录订阅、刷新、`last_error` 与正文图片。
