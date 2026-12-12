@@ -159,7 +159,16 @@ async fn probe(client: &reqwest::Client, url: &str) -> Option<&'static str> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]);
     let head = head.trim_start();
     if content_type.contains("json") || head.starts_with('{') {
-        if head.contains("\"items\"") || head.contains("jsonfeed") {
+        // Only a JSONFeed is a feed. JSON APIs (GitHub search, product endpoints) often
+        // return an `items` array too; treating those as feeds hides a matching recipe and
+        // ends in "parse feed document".
+        let jsonfeed = head.contains("jsonfeed.org")
+            || (head.contains("\"version\"")
+                && head.contains("\"items\"")
+                && (head.contains("\"title\"")
+                    || head.contains("\"home_page_url\"")
+                    || head.contains("\"feed_url\"")));
+        if jsonfeed {
             return Some("feed");
         }
     }

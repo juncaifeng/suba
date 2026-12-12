@@ -178,6 +178,69 @@ fn re_adding_without_a_title_keeps_the_existing_name() {
 }
 
 #[tokio::test]
+async fn json_api_uses_its_recipe_instead_of_being_parsed_as_a_feed() {
+    use std::io::{Read, Write};
+
+    let dir = temp_dir();
+    let core = suba_core::Core::open(&dir).unwrap();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let body = r#"{"total_count":1,"incomplete_results":false,"items":[{"full_name":"rust-lang/rust","html_url":"https://github.com/rust-lang/rust","description":"Empowering everyone","owner":{"login":"rust-lang"},"pushed_at":"2026-12-01T00:00:00Z"}]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let recipe = r#"{
+        "id": "local-json",
+        "title": "Local JSON API",
+        "version": 1,
+        "match": ["127.0.0.1"],
+        "list": { "selector": "", "json_path": "items", "limit": 10 },
+        "fields": {
+            "title": { "json": "full_name" },
+            "link": { "json": "html_url" },
+            "guid": { "json": "html_url" },
+            "content": { "json": "description" }
+        }
+    }"#;
+    std::fs::write(core.recipes_dir().join("local-json.json"), recipe).unwrap();
+
+    let feed = suba_core::ops::add_url(
+        &core,
+        &format!("http://{addr}/search?q=rust"),
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("a JSON API with a matching recipe must subscribe");
+    assert_eq!(feed.kind, "recipe");
+    assert_eq!(feed.recipe_id.as_deref(), Some("local-json"));
+    let items = core
+        .store
+        .list_items(&suba_core::model::ItemFilter {
+            feed_id: Some(feed.id),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].title, "rust-lang/rust");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn failed_refresh_keeps_last_success_and_records_the_reason() {
     use std::io::{Read, Write};
 
