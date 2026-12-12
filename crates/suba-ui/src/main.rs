@@ -2111,6 +2111,80 @@ mod ui_tests {
     }
 
     #[test]
+    fn fetches_and_decodes_article_images() {
+        use std::io::{Read, Write};
+
+        let png: &[u8] = include_bytes!("../../../tests/fixtures/image.png");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind fixture server");
+        let port = listener.local_addr().expect("local addr").port();
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut request = [0u8; 2048];
+                let _ = stream.read(&mut request);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    png.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(png);
+            }
+        });
+
+        let mut state = demo_state();
+        state.items[0].content = format!(
+            r#"<p>article with a picture</p><img src="http://127.0.0.1:{port}/image.png">"#
+        );
+        state.items[0].summary.clear();
+        state.sel = 0;
+        state.image_cache = Some(ImageCache::new(Arc::new(|| {})));
+        state.wake = Some(Arc::new(|| {}));
+        state.refresh_reader();
+        let url = state
+            .blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Image(url) => Some(url.clone()),
+                Block::Text(_) => None,
+            })
+            .expect("image block");
+
+        let mut rt = Runtime::new(
+            state,
+            view,
+            (1180.0, 760.0),
+            Env {
+                system_dark: true,
+                scale: 1.0,
+            },
+        );
+        rt.poll = Some(poll);
+
+        let mut loaded = false;
+        let mut now = 0.0;
+        for _ in 0..120 {
+            now += 0.05;
+            rt.frame(now);
+            if rt
+                .state
+                .images
+                .get(&url)
+                .and_then(|image| image.size())
+                == Some([640, 360])
+            {
+                loaded = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            loaded,
+            "article image must be fetched and decoded (url={url}, pending={:?}, failed={:?})",
+            rt.state.image_pending, rt.state.image_failed
+        );
+        server.join().ok();
+    }
+
+    #[test]
     fn dropping_an_opml_file_queues_an_import() {
         let mut rt = runtime();
         rt.frame(0.0);
