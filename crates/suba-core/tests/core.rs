@@ -176,3 +176,61 @@ fn re_adding_without_a_title_keeps_the_existing_name() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn failed_refresh_keeps_last_success_and_records_the_reason() {
+    use std::io::{Read, Write};
+
+    let dir = temp_dir();
+    let core = suba_core::Core::open(&dir).unwrap();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let body = "upstream exploded";
+            let response = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let id = core
+        .store
+        .ensure_feed(
+            &format!("http://{addr}/rss"),
+            Some("Broken"),
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(core.store.get_feed(id).unwrap().last_fetch.is_none());
+
+    let err = suba_core::ops::refresh_feed(&core, id).await.unwrap_err();
+    assert!(
+        format!("{err:#}").contains("500"),
+        "the CLI/API error must keep the HTTP status: {err:#}"
+    );
+
+    let feed = core.store.get_feed(id).unwrap();
+    let recorded = feed.last_error.expect("a failed fetch must be recorded");
+    assert!(
+        recorded.contains("500"),
+        "last_error should carry the status, got {recorded:?}"
+    );
+    assert!(
+        feed.last_fetch.is_none(),
+        "last_fetch must keep the last successful sync, not the failure"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+

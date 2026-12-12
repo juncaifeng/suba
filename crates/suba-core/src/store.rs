@@ -371,10 +371,12 @@ impl Store {
         Ok(())
     }
 
+    /// Records why the last attempt failed without touching `last_fetch`: the header and
+    /// empty state keep showing the last *successful* sync, while the sidebar marks the source.
     pub fn set_fetch_error(&self, id: i64, error: &str) -> Result<()> {
         self.conn().execute(
-            "UPDATE feeds SET last_fetch = ?1, last_error = ?2 WHERE id = ?3",
-            params![rfc3339(now()), error, id],
+            "UPDATE feeds SET last_error = ?1 WHERE id = ?2",
+            params![error, id],
         )?;
         Ok(())
     }

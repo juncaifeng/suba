@@ -14,20 +14,35 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
     let mut site_url = None;
 
     let items = if feed.kind == "recipe" {
-        let recipe_id = feed
-            .recipe_id
-            .clone()
-            .ok_or_else(|| anyhow!("feed {} is a recipe feed but has no recipe_id", feed.id))?;
-        let recipe = recipe::load_one(&core.recipes_dir(), &recipe_id)?;
-        let page = recipe::fetch_page(&core.http, &feed.url).await?;
-        let is_json = !recipe.list.json_path.is_empty() || page.content_type.contains("json");
-        if is_json {
-            recipe::collect_json(&recipe, &page)?
-        } else {
-            recipe::collect_html(&recipe, &page, &page.final_url)?
+        let fetched = async {
+            let recipe_id = feed.recipe_id.clone().ok_or_else(|| {
+                anyhow!("feed {} is a recipe feed but has no recipe_id", feed.id)
+            })?;
+            let recipe = recipe::load_one(&core.recipes_dir(), &recipe_id)?;
+            let page = recipe::fetch_page(&core.http, &feed.url).await?;
+            let is_json = !recipe.list.json_path.is_empty() || page.content_type.contains("json");
+            if is_json {
+                recipe::collect_json(&recipe, &page)
+            } else {
+                recipe::collect_html(&recipe, &page, &page.final_url)
+            }
+        }
+        .await;
+        match fetched {
+            Ok(items) => items,
+            Err(err) => {
+                record_fetch_error(core, id, &err);
+                return Err(err);
+            }
         }
     } else {
-        let outcome = feed::fetch(&core.http, &feed).await?;
+        let outcome = match feed::fetch(&core.http, &feed).await {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                record_fetch_error(core, id, &err);
+                return Err(err);
+            }
+        };
         if outcome.status == Some(FetchStatus::NotModified) {
             core.store.set_fetch_ok(id, None, None)?;
             let _ = core.events.send(Event::FeedUpdated {
@@ -70,6 +85,17 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
         new_items: inserted,
     });
     Ok(inserted)
+}
+
+/// Persist the failure so the source stays marked (the sidebar "!") and the reason survives
+/// the toast. The original error still wins if recording it fails.
+fn record_fetch_error(core: &Core, id: i64, err: &anyhow::Error) {
+    if core.store.set_fetch_error(id, &format!("{err:#}")).is_ok() {
+        let _ = core.events.send(Event::FeedUpdated {
+            feed_id: id,
+            new_items: 0,
+        });
+    }
 }
 
 pub async fn add_url(
