@@ -1461,7 +1461,7 @@ fn main() {
 #[cfg(all(test, feature = "ui-tests"))]
 mod ui_tests {
     use super::*;
-    use rune::{Env, Mods, Runtime};
+    use rune::{Env, Mods, PhysicalKeyCode, Runtime};
 
     fn runtime() -> Runtime<State> {
         Runtime::new(
@@ -1488,10 +1488,14 @@ mod ui_tests {
         let mut rt = runtime();
         rt.frame(0.0);
 
-        rt.key(KeyEvent {
-            key: Key::Text("/".to_string()),
-            mods: Mods::default(),
-        });
+        rt.key_with(
+            KeyEvent {
+                key: Key::Text("/".to_string()),
+                mods: Mods::default(),
+            },
+            PhysicalKeyCode::Slash,
+            Some('/'),
+        );
         assert!(
             rt.state.focus_command.get(),
             "slash must reach the app on_key handler"
