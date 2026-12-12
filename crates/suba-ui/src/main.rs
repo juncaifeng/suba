@@ -2138,6 +2138,7 @@ mod ui_tests {
         state.sel = 0;
         state.image_cache = Some(ImageCache::new(Arc::new(|| {})));
         state.wake = Some(Arc::new(|| {}));
+        state.reader_item = None;
         state.refresh_reader();
         let url = state
             .blocks
