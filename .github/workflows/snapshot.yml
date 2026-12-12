@@ -18,7 +18,7 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: Build UI with snapshot tooling (release: debug_assert off)
+      - name: Build UI with snapshot tooling (release profile, debug asserts off)
         run: cargo build --profile release-quick -p suba-ui --features snapshot
 
       - name: Render UI snapshot
