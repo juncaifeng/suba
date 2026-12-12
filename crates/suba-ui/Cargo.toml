@@ -10,8 +10,10 @@ path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
+regex.workspace = true
 reqwest = { workspace = true, features = ["blocking", "json"] }
 serde_json.workspace = true
+url.workspace = true
 rune = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060", default-features = false, features = ["accessibility", "embedded-fonts", "native-file-dialog", "png", "svg"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "df3df0cf290d98f33f7b4887ac3050a770869060", default-features = false }
 suba-api = { path = "../suba-api" }

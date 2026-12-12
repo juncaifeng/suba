@@ -5,15 +5,30 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use rune::tok::{self, type_};
 use rune::{
-    AppSpec, Cursor, Cx, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx,
-    Waker, col, el, row, text,
+    AppSpec, Cursor, Cx, El, FileDialogOptions, Image, ImageCache, Key, KeyEvent, ScrollSpec,
+    SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, text,
 };
+
+/// Images shown inline per article. The rest stay behind "打开原文".
+const MAX_IMAGES: usize = 4;
+/// Per-image download cap; larger responses are dropped rather than decoded.
+const MAX_IMAGE_BYTES: u64 = 6 * 1024 * 1024;
+/// Decode at most this many CSS pixels wide; articles never need more.
+const IMAGE_WIDTH_PT: f32 = 720.0;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Block {
+    Text(String),
+    Image(String),
+}
 use rune_kit::{Kit, TextInput};
 use suba_client::Client;
 use suba_core::model::{Feed, Folder, Item, ItemFilter, ItemPatch, NewFeed};
@@ -71,8 +86,14 @@ struct State {
     items: Vec<Item>,
     sel_feed: Option<i64>,
     sel: usize,
-    paragraphs: Vec<String>,
+    blocks: Vec<Block>,
     reader_item: Option<i64>,
+    image_cache: Option<ImageCache>,
+    images: HashMap<String, Image>,
+    image_failed: HashSet<String>,
+    image_pending: HashSet<String>,
+    image_jobs: Arc<Mutex<Vec<(String, Option<Vec<u8>>)>>>,
+    image_item: Option<i64>,
     wake: Option<Waker>,
     pending: Option<Action>,
     error: Option<String>,
@@ -134,8 +155,14 @@ impl State {
             items: Vec::new(),
             sel_feed: None,
             sel: 0,
-            paragraphs: Vec::new(),
+            blocks: Vec::new(),
             reader_item: None,
+            image_cache: None,
+            images: HashMap::new(),
+            image_failed: HashSet::new(),
+            image_pending: HashSet::new(),
+            image_jobs: Arc::new(Mutex::new(Vec::new())),
+            image_item: None,
             wake: None,
             pending: None,
             error: None,
@@ -189,7 +216,7 @@ impl State {
 
     fn refresh_reader(&mut self) {
         let Some(id) = self.items.get(self.sel).map(|item| item.id) else {
-            self.paragraphs.clear();
+            self.blocks.clear();
             self.reader_item = None;
             return;
         };
@@ -200,14 +227,9 @@ impl State {
         let body = if item.content.trim().is_empty() {
             item.summary.clone()
         } else {
-            html_to_text(&item.content)
+            item.content.clone()
         };
-        self.paragraphs = body
-            .split('\n')
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(str::to_string)
-            .collect();
+        self.blocks = html_blocks(&body, &item.link);
         self.reader_item = Some(id);
     }
 
@@ -302,8 +324,14 @@ fn demo_state() -> State {
         items,
         sel_feed: None,
         sel: 0,
-        paragraphs: Vec::new(),
+        blocks: Vec::new(),
         reader_item: None,
+        image_cache: None,
+        images: HashMap::new(),
+        image_failed: HashSet::new(),
+        image_pending: HashSet::new(),
+        image_jobs: Arc::new(Mutex::new(Vec::new())),
+        image_item: None,
         wake: None,
         pending: None,
         error: None,
@@ -782,6 +810,46 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
     }
     if changed {
         state.refresh_reader();
+    }
+
+    // Fetch results land here as raw bytes; decoding happens on Rune's image workers.
+    if let Ok(mut queue) = state.image_jobs.lock() {
+        let jobs = std::mem::take(&mut *queue);
+        for (url, bytes) in jobs {
+            if !state.image_pending.remove(&url) {
+                continue;
+            }
+            match bytes {
+                Some(bytes) if !bytes.is_empty() => match &state.image_cache {
+                    Some(cache) => {
+                        let image = cache.load_scaled(bytes, IMAGE_WIDTH_PT, 1.0);
+                        state.images.insert(url, image);
+                    }
+                    None => {
+                        state.image_failed.insert(url);
+                    }
+                },
+                _ => {
+                    state.image_failed.insert(url);
+                }
+            }
+            changed = true;
+        }
+    }
+
+    let selected = state.items.get(state.sel).map(|item| item.id);
+    if selected != state.image_item {
+        state.image_item = selected;
+        state.images.clear();
+        state.image_failed.clear();
+        state.image_pending.clear();
+        if let Ok(mut queue) = state.image_jobs.lock() {
+            queue.clear();
+        }
+        if selected.is_some() {
+            start_image_loads(state);
+        }
+        changed = true;
     }
 
     // The server's scheduler collects in the background; poll the local API so new
@@ -1660,24 +1728,185 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                 .on_press(move |_: &mut State| open_url(&link)),
         );
     }
-    if state.paragraphs.is_empty() {
+    if state.blocks.is_empty() {
         els.push(
-            text(item.summary.clone())
+            text(html_to_text(&item.summary))
                 .wrap()
                 .w_full()
                 .font(TextStyle::new(14.5, 400.0).lh(23.0))
                 .color(theme.text),
         );
     } else {
-        els.extend(state.paragraphs.iter().map(|paragraph| {
-            text(paragraph.clone())
-                .wrap()
-                .w_full()
-                .font(TextStyle::new(14.5, 400.0).lh(23.0))
-                .color(theme.text)
-        }));
+        for (index, block) in state.blocks.iter().enumerate() {
+            match block {
+                Block::Text(paragraph) => els.push(
+                    text(paragraph.clone())
+                        .wrap()
+                        .w_full()
+                        .font(TextStyle::new(14.5, 400.0).lh(23.0))
+                        .color(theme.text),
+                ),
+                Block::Image(url) => els.push(image_block(state, theme, index, url)),
+            }
+        }
     }
     els
+}
+
+fn image_block(state: &State, theme: tok::Theme, index: usize, url: &str) -> El {
+    let key = format!("image-{}-{index}", state.image_item.unwrap_or(0));
+    if let Some(image) = state.images.get(url) {
+        return el()
+            .key(key)
+            .w_full()
+            .h(220.0)
+            .radius(8.0)
+            .fill(theme.card)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit);
+    }
+    let label = if state.image_failed.contains(url) {
+        "图片加载失败 · 打开原文查看"
+    } else {
+        "图片加载中…"
+    };
+    col()
+        .key(key)
+        .w_full()
+        .h(84.0)
+        .padding(12.0)
+        .radius(8.0)
+        .fill(theme.card)
+        .child(
+            text(label)
+                .font(type_::LABEL)
+                .color(theme.text_secondary),
+        )
+}
+
+fn start_image_loads(state: &mut State) {
+    let Some(wake) = state.wake.clone() else {
+        return;
+    };
+    if state.image_cache.is_none() {
+        return;
+    }
+    let urls: Vec<String> = state
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Image(url) => Some(url.clone()),
+            Block::Text(_) => None,
+        })
+        .collect();
+    for url in urls {
+        if state.images.contains_key(&url) || !state.image_pending.insert(url.clone()) {
+            continue;
+        }
+        let jobs = state.image_jobs.clone();
+        let wake = wake.clone();
+        std::thread::spawn(move || {
+            let bytes = fetch_image(&url);
+            if let Ok(mut queue) = jobs.lock() {
+                queue.push((url, bytes));
+            }
+            wake();
+        });
+    }
+}
+
+fn fetch_image(url: &str) -> Option<Vec<u8>> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent(concat!("suba-ui/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .ok()?;
+    let resp = client.get(url).send().ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    if resp.content_length().is_some_and(|len| len > MAX_IMAGE_BYTES) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    resp.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return None;
+    }
+    Some(bytes)
+}
+
+fn html_blocks(html: &str, link: &str) -> Vec<Block> {
+    static IMG: OnceLock<regex::Regex> = OnceLock::new();
+    static SRC: OnceLock<regex::Regex> = OnceLock::new();
+    let img = IMG.get_or_init(|| regex::Regex::new(r"(?is)<img[^>]*>").expect("img regex"));
+    let src = SRC.get_or_init(|| {
+        regex::Regex::new(r#"(?i)srcs*=s*(?:"([^"]*)"|'([^']*)'|([^s>]+))"#)
+            .expect("src regex")
+    });
+    let mut blocks = Vec::new();
+    let mut images = 0usize;
+    let mut last = 0usize;
+    for tag in img.find_iter(html) {
+        push_text_blocks(&mut blocks, &html[last..tag.start()]);
+        last = tag.end();
+        if images >= MAX_IMAGES || has_small_dimension(tag.as_str()) {
+            continue;
+        }
+        let Some(captures) = src.captures(tag.as_str()) else {
+            continue;
+        };
+        let value = captures
+            .get(1)
+            .or_else(|| captures.get(2))
+            .or_else(|| captures.get(3))
+            .map(|m| m.as_str())
+            .unwrap_or_default();
+        if let Some(url) = resolve_image_url(value, link) {
+            let duplicate = blocks
+                .iter()
+                .any(|block| matches!(block, Block::Image(existing) if existing == &url));
+            if !duplicate {
+                blocks.push(Block::Image(url));
+                images += 1;
+            }
+        }
+    }
+    push_text_blocks(&mut blocks, &html[last..]);
+    blocks
+}
+
+fn push_text_blocks(blocks: &mut Vec<Block>, html: &str) {
+    for line in html_to_text(html).split('\n') {
+        let line = line.trim();
+        if !line.is_empty() {
+            blocks.push(Block::Text(line.to_string()));
+        }
+    }
+}
+
+fn has_small_dimension(tag: &str) -> bool {
+    static DIM: OnceLock<regex::Regex> = OnceLock::new();
+    let dim = DIM.get_or_init(|| {
+        regex::Regex::new(r#"(?i)(?:width|height)s*=s*["']?s*(d{1,4})"#).expect("dim regex")
+    });
+    dim.captures_iter(tag)
+        .filter_map(|captures| captures.get(1))
+        .any(|value| value.as_str().parse::<u32>().is_ok_and(|n| n <= 48))
+}
+
+fn resolve_image_url(src: &str, link: &str) -> Option<String> {
+    let src = src.trim();
+    if src.is_empty()
+        || src.starts_with("data:")
+        || src.starts_with("file:")
+        || src.starts_with("javascript:")
+    {
+        return None;
+    }
+    let absolute = url::Url::parse(src)
+        .ok()
+        .or_else(|| url::Url::parse(link).ok()?.join(src).ok())?;
+    matches!(absolute.scheme(), "http" | "https").then(|| absolute.to_string())
 }
 
 fn main() {
@@ -1698,6 +1927,7 @@ fn main() {
             }),
         ],
         setup: Some(|state, wake| {
+            state.image_cache = Some(ImageCache::new(wake.clone()));
             state.wake = Some(wake);
         }),
         poll: Some(poll),
