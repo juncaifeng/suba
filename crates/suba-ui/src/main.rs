@@ -976,8 +976,9 @@ fn poll(state: &mut State, now: f64, _tx: &mut Tx) -> bool {
                 .map(|item| (item.id, item.content.clone()));
             if selected_before != selected_after {
                 // A full-text fetch replaced the body while the same item stayed selected;
-                // force the reader to re-parse it.
+                // force the reader (and its image loader) to re-parse it.
                 state.reader_item = None;
+                state.image_item = None;
             }
             changed = true;
         }

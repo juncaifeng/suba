@@ -48,6 +48,7 @@ pub fn extract(page_html: &str, page_url: &str) -> Option<Extracted> {
 
     let block_sel = Selector::parse("h1, h2, h3, h4, p, blockquote, li, img").ok()?;
     let mut blocks: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut text_chars = 0usize;
     let mut images = 0usize;
 
@@ -82,6 +83,11 @@ pub fn extract(page_html: &str, page_url: &str) -> Option<Extracted> {
             25
         };
         if text.chars().count() < min {
+            continue;
+        }
+        // Nested <li><p> / <blockquote><p> would otherwise be emitted twice.
+        let normalized = text.trim_start_matches("· ").to_ascii_lowercase();
+        if !seen.insert(normalized) {
             continue;
         }
         text_chars += text.chars().count();
