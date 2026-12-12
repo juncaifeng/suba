@@ -1484,7 +1484,7 @@ mod ui_tests {
     }
 
     #[test]
-    fn slash_focuses_the_command_bar() {
+    fn slash_focuses_the_command_bar_and_searches() {
         let mut rt = runtime();
         rt.frame(0.0);
 
@@ -1496,20 +1496,25 @@ mod ui_tests {
             PhysicalKeyCode::Slash,
             Some('/'),
         );
-        assert!(
-            rt.state.focus_command.get(),
-            "slash must reach the app on_key handler"
-        );
         rt.frame(1.0 / 60.0);
-        let focused = rt
-            .elements()
-            .into_iter()
-            .find(|element| element.focused)
-            .map(|element| element.path);
-        assert!(
-            focused.is_some(),
-            "slash must focus the command bar, focused={focused:?}"
+        rt.frame(2.0 / 60.0);
+
+        let mut now = 3.0 / 60.0;
+        for ch in "one".chars() {
+            key(&mut rt, Key::Text(ch.to_string()), now);
+            now += 1.0 / 60.0;
+        }
+        key(&mut rt, Key::Enter, now);
+
+        assert_eq!(
+            rt.state.command.text, "one",
+            "typing after / must reach the command bar"
         );
+        assert!(
+            rt.state.searching,
+            "Enter must switch the list into search mode"
+        );
+        assert_eq!(rt.state.search_query, "one");
     }
 
     #[test]
