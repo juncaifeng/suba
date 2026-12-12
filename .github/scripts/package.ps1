@@ -33,5 +33,8 @@ Expand-Archive $zip -DestinationPath $verify -Force
 & "$verify/suba.exe" --version
 if ($LASTEXITCODE -ne 0) { throw "packaged suba.exe failed to start" }
 if (-not (Test-Path "$verify/suba-ui.exe")) { throw "packaged zip is missing suba-ui.exe" }
+$vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo("$verify/suba-ui.exe")
+Write-Host "suba-ui.exe: $($vi.ProductName) $($vi.FileVersion) $($vi.FileDescription)"
+if ($vi.ProductName -ne "suba") { throw "suba-ui.exe is missing version resources" }
 Remove-Item $verify -Recurse -Force
 Write-Host "verified packaged suba.exe and suba-ui.exe"
