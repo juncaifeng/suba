@@ -1151,6 +1151,14 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             .status_text
             .clone()
             .unwrap_or_else(|| "正在启动…".to_string());
+        let remote = state.base != BASE
+            && !state.base.contains("127.0.0.1")
+            && !state.base.contains("localhost");
+        let hint = if remote {
+            "界面只通过远程 API 读取，不直接访问数据库；若长时间无响应，请检查服务地址、SUBA_URL 与 SUBA_TOKEN。"
+        } else {
+            "首次启动会拉起本地服务并打开数据库，通常 1–2 秒。订阅、已读和星标都只保存在本机。"
+        };
         return col()
             .w_full()
             .h_full()
@@ -1171,7 +1179,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
                     .color(accent),
             )
             .child(
-                text("首次启动会拉起本地服务并打开数据库，通常 1–2 秒。订阅、已读和星标都只保存在本机。")
+                text(hint)
                     .wrap()
                     .w_full()
                     .font(TextStyle::new(14.0, 400.0).lh(22.0))
