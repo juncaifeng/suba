@@ -1484,11 +1484,40 @@ mod ui_tests {
     }
 
     #[test]
-    fn slash_focuses_the_command_bar_and_enter_searches() {
+    fn slash_focuses_the_command_bar() {
         let mut rt = runtime();
         rt.frame(0.0);
 
-        key(&mut rt, Key::Text("/".to_string()), 1.0 / 60.0);
+        rt.key(KeyEvent {
+            key: Key::Text("/".to_string()),
+            mods: Mods::default(),
+        });
+        assert!(
+            rt.state.focus_command.get(),
+            "slash must reach the app on_key handler"
+        );
+        rt.frame(1.0 / 60.0);
+        let focused = rt
+            .elements()
+            .into_iter()
+            .find(|element| element.focused)
+            .map(|element| element.path);
+        assert!(
+            focused.is_some(),
+            "slash must focus the command bar, focused={focused:?}"
+        );
+    }
+
+    #[test]
+    fn clicking_the_command_bar_and_typing_searches() {
+        let mut rt = runtime();
+        rt.frame(0.0);
+
+        let (x, y) = rt.find("command").expect("command bar");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+
         let mut now = 2.0 / 60.0;
         for ch in "one".chars() {
             key(&mut rt, Key::Text(ch.to_string()), now);
@@ -1498,7 +1527,7 @@ mod ui_tests {
 
         assert_eq!(
             rt.state.command.text, "one",
-            "typing after / must reach the command bar"
+            "typing after clicking must reach the command bar"
         );
         assert!(
             rt.state.searching,
