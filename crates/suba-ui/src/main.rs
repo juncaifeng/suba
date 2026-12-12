@@ -777,6 +777,11 @@ fn on_key(state: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
+    if matches!(&event.key, Key::Text(t) if t.as_str() == "/") {
+        tx.focus("command", true);
+        return true;
+    }
+
     let key = match &event.key {
         Key::Text(t) => t.as_str(),
         _ => {
@@ -895,7 +900,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             .font(type_::LABEL)
             .color(tok::accent(2, state.dark))
     } else {
-        text("a 订阅  ·  u 未读  ·  ? 帮助")
+        text("a 订阅  ·  / 搜索  ·  ? 帮助")
             .font(type_::LABEL)
             .color(theme.text_secondary)
     };
@@ -1238,6 +1243,7 @@ fn feed_row(
 
 fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
     let rows = [
+        ("/", "聚焦顶部命令栏"),
         ("顶部输入框", "回车搜索文章，或粘贴站点 / Feed 地址订阅"),
         ("a", "从剪贴板订阅（复制站点或 Feed 链接）"),
         ("拖入 .opml", "导入 OPML 订阅（也可以拖 .xml）"),
