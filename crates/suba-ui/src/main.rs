@@ -2050,6 +2050,15 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                         .font(type_::BODY)
                         .color(theme.text_secondary),
                 );
+                if feed.last_error.is_none() {
+                    empty.push(
+                        text("有些源并非每天更新（例如 arXiv RSS 只在工作日发布），返回 0 条时这里会保持为空；有更新后会自动出现。")
+                            .wrap()
+                            .w_full()
+                            .font(type_::LABEL)
+                            .color(theme.text_secondary),
+                    );
+                }
                 return empty;
             }
         }

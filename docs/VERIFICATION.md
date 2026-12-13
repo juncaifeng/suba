@@ -56,6 +56,12 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
+### arXiv RSS 空源排查（v0.4.3）
+
+- `https://rss.arxiv.org/rss/cs.SE`：HTTP 200、`application/rss+xml`、892 字节，channel 无 `item`，且 `skipDays` 为 Saturday/Sunday；当天是周日，所以 0 条属于正常。
+- `https://blog.arxiv.org/2024/01/31/...`：这是文章页，不是 Feed；`suba add` 自动发现 `https://blog.arxiv.org/feed/`，抓到最新 10 条，但 2024-01-31 的旧文不在最新 10 条内。
+- 修复：空源状态增加“并非每天更新（如 arXiv 周末为空）”的说明。
+
 ### 正文选择复制与图片排版（v0.4.2）
 
 - 文本选择：在 DeepSeek 正文段落上从 (675,160) 拖到 (1090,160)，`Ctrl+C` 后剪贴板得到该段文字（34 字，实测）。
