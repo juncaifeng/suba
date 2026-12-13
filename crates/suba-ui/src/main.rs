@@ -14,7 +14,7 @@ use std::time::Duration;
 use rune::tok::{self, type_};
 use rune::{
     AppSpec, Cursor, Cx, El, FileDialogOptions, Image, ImageCache, Key, KeyEvent, ScrollSpec,
-    SurfaceFit, TextEdit, TextStyle, Tx, Waker, col, el, row, text,
+    TextEdit, TextStyle, Tx, Waker, col, el, row, text,
 };
 
 /// Images shown inline per article. The rest stay behind "打开原文".
@@ -1707,6 +1707,7 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
     };
     let reader = col()
         .key(reader_key)
+        .selection_group(true)
         .grow(1.0)
         .h_full()
         .min_h(0.0)
@@ -2107,11 +2108,13 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     let mut els = vec![
         text(item.title.clone())
             .wrap()
+            .selectable(true)
             .w_full()
             .font(TextStyle::new(22.0, 600.0).lh(30.0))
             .color(theme.text),
         text(meta)
             .wrap()
+            .selectable(true)
             .w_full()
             .font(type_::LABEL)
             .color(theme.text_secondary),
@@ -2121,6 +2124,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
         els.push(
             text(format!("{}    （点击或按 o 打开原文）", item.link))
                 .wrap_anywhere()
+                .selectable(true)
                 .w_full()
                 .font(type_::LABEL)
                 .color(tok::accent(0, true))
@@ -2131,6 +2135,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
         els.push(
             text(html_to_text(&item.summary))
                 .wrap()
+                .selectable(true)
                 .w_full()
                 .font(TextStyle::new(14.5, 400.0).lh(23.0))
                 .color(theme.text),
@@ -2141,6 +2146,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                 Block::Text(paragraph) => els.push(
                     text(paragraph.clone())
                         .wrap()
+                        .selectable(true)
                         .w_full()
                         .font(TextStyle::new(14.5, 400.0).lh(23.0))
                         .color(theme.text),
@@ -2166,13 +2172,13 @@ fn image_block(state: &State, theme: tok::Theme, index: usize, url: &str) -> El 
         {
             return el().key(key);
         }
+        // Only constrain the width: Rune takes the height from the image's own aspect ratio,
+        // so tables and charts fill the column instead of sitting letterboxed in a fixed box.
         return el()
             .key(key)
             .w_full()
-            .h(220.0)
-            .radius(8.0)
-            .fill(theme.card)
-            .pixels_fit(image.pixels(), SurfaceFit::Fit);
+            .radius(6.0)
+            .pixels(image.pixels());
     }
     let label = if state.image_failed.contains(url) || image_error {
         "图片加载失败 · 打开原文查看"
