@@ -115,6 +115,8 @@ fn choose_container(doc: &Html) -> Option<scraper::ElementRef<'_>> {
     // Article-level hints first; the first selector with a readable amount of text wins.
     const HINTS: &[&str] = &[
         "article",
+        "#js_content",
+        "[class*=\"rich_media_content\"]",
         "[class*=\"dropcap\"]",
         "[class*=\"prose\"]",
         "[class*=\"article-body\"]",

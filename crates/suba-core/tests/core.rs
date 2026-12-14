@@ -241,6 +241,101 @@ async fn json_api_uses_its_recipe_instead_of_being_parsed_as_a_feed() {
 }
 
 #[tokio::test]
+async fn wechat_article_is_kept_as_a_single_item_source() {
+    use std::io::{Read, Write};
+
+    let dir = temp_dir();
+    let core = suba_core::Core::open(&dir).unwrap();
+
+    let page = r#"<html><head>
+        <meta property="og:title" content="测试公众号文章">
+        <meta name="author" content="测试号">
+        </head><body>
+        <h1 id="activity-name"><span class="js_title_inner">测试公众号文章</span></h1>
+        <a id="js_name">测试号</a>
+        <em id="publish_time"></em>
+        <script>var createTime = '2026-12-13 16:04';</script>
+        <div id="js_content">
+          <p>第一段：公众号文章没有公开的 RSS 列表，但每一篇文章页面都是完整可读的文档，可以按单篇订阅保存下来；保存后正文、作者、发布时间都会写进本地数据库，离线也能继续阅读，图片也会按原文顺序保留下来。</p>
+          <img data-src="/pic.png" width="800" height="400">
+          <p>第二段：正文提取会保留段落与图片，图片的 data-src 会解析成绝对地址，阅读时按原始比例铺满正文宽度；页面里的导航、版权、脚本和页脚不会混进正文，避免把无关文字也存成本地文章内容。</p>
+          <p>第三段：再次刷新同一个链接会按 URL 去重，不会重复插入文章；如果原文更新，正文会重新抓取并保留本地副本，所以把公众号文章当作单篇订阅源后，仍然可以手动刷新获取最新的修订版本。</p>
+        </div>
+        <footer><p>页面底部的版权与导航不应进入正文。</p></footer>
+        </body></html>"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                page.len(),
+                page
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let feed = suba_core::ops::add_article(&core, &format!("http://{addr}/s/test"), None, None)
+        .await
+        .expect("article subscription");
+    assert_eq!(feed.kind, "article");
+    assert_eq!(feed.title, "测试公众号文章");
+
+    let items = core
+        .store
+        .list_items(&suba_core::model::ItemFilter {
+            feed_id: Some(feed.id),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].author, "测试号");
+    assert!(
+        items[0].content.contains("第一段"),
+        "body text must be kept"
+    );
+    assert!(
+        items[0]
+            .content
+            .contains(&format!("http://{addr}/pic.png")),
+        "data-src images must become absolute src: {}",
+        items[0].content
+    );
+    assert!(
+        !items[0].content.contains("版权与导航"),
+        "footer text must stay out"
+    );
+    assert_eq!(
+        items[0]
+            .published_at
+            .unwrap()
+            .format("%Y-%m-%d %H:%M")
+            .to_string(),
+        "2026-12-13 08:04",
+        "WeChat's Beijing createTime is stored as UTC"
+    );
+
+    let inserted = suba_core::ops::refresh_feed(&core, feed.id).await.unwrap();
+    assert_eq!(inserted, 0, "refreshing the same URL must dedupe");
+    assert_eq!(
+        core.store
+            .list_items(&suba_core::model::ItemFilter {
+                feed_id: Some(feed.id),
+                ..Default::default()
+            })
+            .unwrap()
+            .len(),
+        1
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn installs_a_preset_bundle_and_keeps_going_after_one_failure() {
     use std::io::{Read, Write};
 

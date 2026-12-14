@@ -1,10 +1,16 @@
+use std::sync::OnceLock;
+
 use anyhow::{anyhow, Context, Result};
+use chrono::{DateTime, Duration, NaiveDateTime, Utc};
+use scraper::{Html, Selector};
 use serde::Serialize;
+use url::Url;
 
 use crate::feed::{self, FetchStatus};
 use crate::fulltext;
-use crate::model::{Feed, Item, NewFeed};
+use crate::model::{Feed, Item, NewFeed, NewItem};
 use crate::recipe;
+use crate::util::{host_of, html_to_text};
 use crate::{discovery, market, opml, preset, Event};
 use crate::Core;
 
@@ -37,6 +43,23 @@ pub async fn refresh_feed(core: &Core, id: i64) -> Result<usize> {
                 return Err(err);
             }
         }
+    } else if feed.kind == "article" {
+        let page = match fulltext::fetch(&core.http, &feed.url).await {
+            Ok(page) => page,
+            Err(err) => {
+                record_fetch_error(core, id, &err);
+                return Err(err);
+            }
+        };
+        let (meta_title, item) = match article_item(&feed.url, &page, &feed.title) {
+            Ok(value) => value,
+            Err(err) => {
+                record_fetch_error(core, id, &err);
+                return Err(err);
+            }
+        };
+        feed_title = meta_title;
+        vec![item]
     } else {
         let outcome = match feed::fetch(&core.http, &feed).await {
             Ok(outcome) => outcome,
@@ -154,6 +177,133 @@ pub async fn fetch_fulltext(core: &Core, item_id: i64) -> Result<Item> {
     core.store.get_item(item_id)
 }
 
+struct ArticleMeta {
+    title: Option<String>,
+    author: Option<String>,
+    published: Option<DateTime<Utc>>,
+}
+
+fn collapse_ws(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn article_meta(page: &str) -> ArticleMeta {
+    let doc = Html::parse_document(page);
+    let attr = |selector: &str, name: &str| -> Option<String> {
+        let selector = Selector::parse(selector).ok()?;
+        let value = doc.select(&selector).next()?.value().attr(name)?;
+        let value = collapse_ws(value);
+        (!value.is_empty()).then_some(value)
+    };
+    let text = |selector: &str| -> Option<String> {
+        let selector = Selector::parse(selector).ok()?;
+        let value = collapse_ws(&doc.select(&selector).next()?.text().collect::<Vec<_>>().join(" "));
+        (!value.is_empty()).then_some(value)
+    };
+
+    let title = attr("meta[property=\"og:title\"]", "content")
+        .or_else(|| text("#activity-name"))
+        .or_else(|| text("h1"))
+        .or_else(|| text("title"));
+    let author = attr("meta[name=\"author\"]", "content").or_else(|| text("#js_name"));
+
+    static CREATED: OnceLock<regex::Regex> = OnceLock::new();
+    let published = CREATED
+        .get_or_init(|| regex::Regex::new(r"createTime\s*=\s*'([^']+)'").expect("createTime regex"))
+        .captures(page)
+        .and_then(|caps| caps.get(1))
+        .and_then(|m| NaiveDateTime::parse_from_str(m.as_str(), "%Y-%m-%d %H:%M").ok())
+        // WeChat prints Beijing time; store UTC.
+        .map(|local| local.and_utc() - Duration::hours(8));
+
+    ArticleMeta {
+        title,
+        author,
+        published,
+    }
+}
+
+fn article_item(url: &str, page: &str, fallback_title: &str) -> Result<(Option<String>, NewItem)> {
+    let meta = article_meta(page);
+    let extracted = fulltext::extract(page, url).ok_or_else(|| {
+        anyhow!("未能从文章页面提取正文（可能是脚本渲染的页面）；可以先在浏览器打开")
+    })?;
+    let title = meta
+        .title
+        .clone()
+        .unwrap_or_else(|| fallback_title.to_string());
+    let summary: String = html_to_text(&extracted.html).chars().take(240).collect();
+    Ok((
+        meta.title,
+        NewItem {
+            guid: url.to_string(),
+            title,
+            link: url.to_string(),
+            author: meta.author.unwrap_or_default(),
+            summary,
+            content: extracted.html,
+            published_at: meta.published,
+        },
+    ))
+}
+
+fn origin_of(raw: &str) -> Option<String> {
+    let url = Url::parse(raw).ok()?;
+    Some(url.origin().ascii_serialization())
+}
+
+/// Accepts a WeChat article link with or without a scheme; account home pages are not articles.
+fn wechat_article_url(input: &str) -> Option<String> {
+    let raw = input.trim();
+    let candidate = if raw.starts_with("http://") || raw.starts_with("https://") {
+        raw.to_string()
+    } else {
+        format!("https://{raw}")
+    };
+    let url = Url::parse(&candidate).ok()?;
+    let host = url.host_str()?.to_ascii_lowercase();
+    (host == "mp.weixin.qq.com" && url.path().starts_with("/s")).then(|| url.to_string())
+}
+
+/// A WeChat article is a single complete document: add it as a one-item source.
+pub async fn add_article(
+    core: &Core,
+    url: &str,
+    folder: Option<&str>,
+    title: Option<&str>,
+) -> Result<Feed> {
+    let page = fulltext::fetch(&core.http, url).await?;
+    let host = host_of(url);
+    let fallback = title
+        .map(str::to_string)
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(host);
+    let (meta_title, item) = article_item(url, &page, &fallback)?;
+    let final_title = title
+        .map(str::to_string)
+        .filter(|value| !value.trim().is_empty())
+        .or(meta_title)
+        .unwrap_or_else(|| host_of(url));
+    let site = origin_of(url);
+    let id = core.store.ensure_feed(
+        url,
+        Some(&final_title),
+        folder,
+        None,
+        None,
+        site.as_deref(),
+    )?;
+    core.store.set_feed_kind(id, "article")?;
+    let inserted = core.store.insert_items(id, &[item], 0)?;
+    core.store.set_fetch_ok(id, None, None)?;
+    let _ = core.events.send(Event::FeedsChanged);
+    let _ = core.events.send(Event::FeedUpdated {
+        feed_id: id,
+        new_items: inserted,
+    });
+    core.store.get_feed(id)
+}
+
 pub async fn add_url(
     core: &Core,
     input: &str,
@@ -161,6 +311,13 @@ pub async fn add_url(
     recipe_id: Option<&str>,
     title: Option<&str>,
 ) -> Result<Feed> {
+    // WeChat has no public feed for an account, but each article page is a complete,
+    // readable document. Keep the article itself as a single-item source.
+    if recipe_id.is_none() {
+        if let Some(url) = wechat_article_url(input) {
+            return add_article(core, &url, folder, title).await;
+        }
+    }
     let recipes = recipe::load_all(&core.recipes_dir())?;
 
     if let Some(rid) = recipe_id {

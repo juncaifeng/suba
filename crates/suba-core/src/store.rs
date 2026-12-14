@@ -358,6 +358,16 @@ impl Store {
         Ok(())
     }
 
+    /// The kind a feed is collected as: `feed` (RSS/Atom/JSONFeed), `recipe` (scraped list)
+    /// or `article` (one web page kept as a single-item source).
+    pub fn set_feed_kind(&self, id: i64, kind: &str) -> Result<()> {
+        self.conn().execute(
+            "UPDATE feeds SET kind = ?1 WHERE id = ?2",
+            params![kind, id],
+        )?;
+        Ok(())
+    }
+
     pub fn set_fetch_ok(
         &self,
         id: i64,
