@@ -1624,7 +1624,11 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
             let when = item
                 .published_at
                 .or(Some(item.fetched_at))
-                .map(|t| t.format("%m-%d %H:%M").to_string())
+                .map(|t| {
+                    t.with_timezone(&chrono::Local)
+                        .format("%m-%d %H:%M")
+                        .to_string()
+                })
                 .unwrap_or_default();
             let selected = index == state.sel;
             let item_key = format!("item-{}", item.id);
@@ -2103,10 +2107,19 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
     };
 
     let meta = [
-        item.feed_title.clone(),
+        // A single-article source is named after its only item; don't repeat it above the body.
+        if item.feed_title == item.title {
+            String::new()
+        } else {
+            item.feed_title.clone()
+        },
         item.author.clone(),
         item.published_at
-            .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            })
             .unwrap_or_default(),
     ]
     .into_iter()

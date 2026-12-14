@@ -56,6 +56,15 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
+### 公众号文章单篇订阅（v0.5.0，真实文章）
+
+- 文章：`https://mp.weixin.qq.com/s/fKaKM2HxsXkFTxJJfubkvw`（MiniMax 稀宇科技）。
+- 抓取：微信对裸 `suba/0.4.3` UA 返回 18 KB“环境异常”，对浏览器兼容 UA（末尾仍带 `suba/0.5.0`）返回 3.9 MB 正文页。
+- 结果：源 `kind=article`，标题为文章标题，1 条；作者 `MiniMax`，发布时间 `2026-12-13 08:04 UTC`（原文 16:04 北京时间）；正文 209 词、4 张图片。
+- 刷新同一 URL：仍 1 条（去重）。
+- 真机 UI：正文与 `图像 ID: image-1-3`（498×498）正常显示，截图 `wechat-ui.png`。
+- 限制：只支持单篇文章；账号时间线需要外部 RSS 桥，微信无公开账号 Feed。
+
 ### arXiv RSS 空源排查（v0.4.3）
 
 - `https://rss.arxiv.org/rss/cs.SE`：HTTP 200、`application/rss+xml`、892 字节，channel 无 `item`，且 `skipDays` 为 Saturday/Sunday；当天是周日，所以 0 条属于正常。

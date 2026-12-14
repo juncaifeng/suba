@@ -53,7 +53,14 @@
 3. 侧栏「订阅市场…」或 `m` 列出随包预置：AI 官方动态（DeepSeek recipe + OpenAI + DeepMind）、中文深度阅读（少数派/V2EX/阮一峰/Aeon）、加密媒体日报、工程与技术；可逐个源或整包添加。
 4. CLI：`suba presets` 浏览，`suba preset-add <id>` 整包添加，`suba fulltext <id>` 抓取单篇全文。
 
-### 5. 搬迁与备份
+### 5. 公众号与单篇文章
+
+1. 公众号文章链接 `https://mp.weixin.qq.com/s/...` 直接添加，作为单篇订阅源保存标题、公众号、发布时间、正文与图片。
+2. 每篇文章一个源；再次添加或刷新同一 URL 不会产生重复条目。
+3. 微信没有公开的账号 Feed，账号级时间线需使用外部 RSS 桥（RSSHub / wechat2rss 等）生成的 Feed 地址。
+4. 非 RSS 的文章页也可按单篇保存，不再被误判为“没有 Feed”。
+
+### 6. 搬迁与备份
 
 1. `suba import subs.opml` 幂等导入，嵌套分组 → 文件夹；桌面端可直接把 .opml 拖进窗口。
 2. `suba export subs.opml` 可再导入到其它阅读器。
