@@ -2298,7 +2298,7 @@ fn html_blocks(html: &str, link: &str) -> Vec<Block> {
             .or_else(|| captures.get(3))
             .map(|m| m.as_str())
             .unwrap_or_default();
-        if let Some(url) = resolve_image_url(value, link) {
+        if let Some(url) = resolve_image_url(&decode_entities(value), link) {
             let duplicate = blocks
                 .iter()
                 .any(|block| matches!(block, Block::Image(existing) if existing == &url));
@@ -2329,6 +2329,15 @@ fn has_small_dimension(tag: &str) -> bool {
     dim.captures_iter(tag)
         .filter_map(|captures| captures.get(1))
         .any(|value| value.as_str().parse::<u32>().is_ok_and(|n| n <= 48))
+}
+
+fn decode_entities(value: &str) -> String {
+    value
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
 }
 
 fn resolve_image_url(src: &str, link: &str) -> Option<String> {
@@ -2433,6 +2442,16 @@ mod tests {
         assert!(
             texts(&blocks).join(" ").contains("tail text"),
             "text after the image cap must not be dropped"
+        );
+    }
+
+    #[test]
+    fn html_blocks_decodes_escaped_image_urls() {
+        let html = r#"<p>text long enough to keep this paragraph in the block list</p><img src="https://cdn.example.com/a.png?wx_fmt=png&amp;from=appmsg">"#;
+        let blocks = html_blocks(html, "https://example.com/post");
+        assert_eq!(
+            images(&blocks),
+            vec!["https://cdn.example.com/a.png?wx_fmt=png&from=appmsg"]
         );
     }
 
