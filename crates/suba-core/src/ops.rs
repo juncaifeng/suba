@@ -226,7 +226,11 @@ fn article_meta(page: &str) -> ArticleMeta {
 fn article_item(url: &str, page: &str, fallback_title: &str) -> Result<(Option<String>, NewItem)> {
     let meta = article_meta(page);
     let extracted = fulltext::extract(page, url).ok_or_else(|| {
-        anyhow!("未能从文章页面提取正文（可能是脚本渲染的页面）；可以先在浏览器打开")
+        anyhow!(
+            "未能从文章页面提取正文（收到 {} 字节，页面标题「{}」；可能需要浏览器验证）。可以先在浏览器打开",
+            page.len(),
+            meta.title.as_deref().unwrap_or("无")
+        )
     })?;
     let title = meta
         .title
