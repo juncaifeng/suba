@@ -19,10 +19,20 @@ pub struct Extracted {
     pub text_chars: usize,
 }
 
+/// Some sites (WeChat above all) serve a verification page to bare bots. Article pages are
+/// fetched with a browser-compatible UA that still names suba, plus a normal language header.
+const ARTICLE_USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ",
+    "Chrome/131.0.0.0 Safari/537.36 suba/",
+    env!("CARGO_PKG_VERSION")
+);
+
 pub async fn fetch(client: &reqwest::Client, url: &str) -> Result<String> {
     let resp = client
         .get(url)
         .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml")
+        .header(reqwest::header::USER_AGENT, ARTICLE_USER_AGENT)
+        .header(reqwest::header::ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.8")
         .send()
         .await
         .with_context(|| format!("GET {url}"))?

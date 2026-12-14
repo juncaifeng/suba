@@ -270,8 +270,21 @@ async fn wechat_article_is_kept_as_a_single_item_source() {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
+            let mut buf = [0u8; 4096];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let request = String::from_utf8_lossy(&buf[..read]).to_ascii_lowercase();
+            // WeChat serves a verification page to bare bots; the article fetch must carry a
+            // browser-compatible UA (still naming suba).
+            if !request.contains("user-agent: mozilla/5.0") {
+                let body = "环境异常，请完成验证";
+                let response = format!(
+                    "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(response.as_bytes());
+                continue;
+            }
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 page.len(),
