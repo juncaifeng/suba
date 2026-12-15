@@ -226,8 +226,11 @@ fn run(client: &Client, cmd: Command, json: bool) -> Result<()> {
                 println!("{}", serde_json::to_string_pretty(&feed)?);
             } else {
                 println!(
-                    "added #{} {}  ({} unread)",
-                    feed.id, feed.title, feed.unread
+                    "added #{} {}  ({} unread){}",
+                    feed.id,
+                    feed.title,
+                    feed.unread,
+                    if feed.kind == "article" { "  [article]" } else { "" }
                 );
             }
         }

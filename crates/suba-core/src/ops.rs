@@ -276,6 +276,8 @@ pub async fn add_article(
     folder: Option<&str>,
     title: Option<&str>,
 ) -> Result<Feed> {
+    // Group imported articles so the sidebar does not fill with one source per link.
+    let folder = folder.or(Some("公众号文章"));
     let page = fulltext::fetch(&core.http, url).await?;
     let host = host_of(url);
     let fallback = title

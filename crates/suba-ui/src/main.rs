@@ -568,6 +568,11 @@ fn spawn_action(state: &State, action: Action) {
             ..Default::default()
         }) {
             Ok(feed) => {
+                let notice = if feed.kind == "article" {
+                    format!("已导入文章：{}", feed.title)
+                } else {
+                    format!("已订阅 {}", feed.title)
+                };
                 let (folders, feeds, items, error) = load(&client, current_feed, unread_only);
                 publish(
                     &shared,
@@ -575,7 +580,7 @@ fn spawn_action(state: &State, action: Action) {
                     feeds,
                     items,
                     error,
-                    Some(format!("已订阅 {}", feed.title)),
+                    Some(notice),
                     None,
                     &wake,
                 );
@@ -1832,6 +1837,7 @@ fn help_content(theme: tok::Theme, base: &str) -> Vec<El> {
         ("Enter", "标记已读"),
         ("s", "星标 / 取消星标"),
         ("m", "打开订阅市场（预置订阅包）"),
+        ("文章链接", "公众号文章链接直接回车导入，归入「公众号文章」文件夹"),
         ("f", "抓取原文全文（失败时可重试）"),
         ("o", "在浏览器打开原文"),
         ("r", "刷新当前源（未选源则全部）"),
@@ -2093,7 +2099,7 @@ fn reader_content(state: &State, theme: tok::Theme) -> Vec<El> {
                 .w_full()
                 .font(TextStyle::new(26.0, 600.0))
                 .color(theme.text),
-            text("在顶部输入框粘贴站点或 Feed 地址后回车；也可以复制后按 a 订阅，或把 .opml 文件拖进窗口。按 ? 查看快捷键。")
+            text("在顶部输入框粘贴站点 / Feed / 公众号文章链接后回车；也可以复制后按 a 订阅，或把 .opml 文件拖进窗口。按 ? 查看快捷键。")
                 .wrap()
                 .w_full()
                 .font(TextStyle::new(15.0, 400.0).lh(24.0))

@@ -299,6 +299,15 @@ async fn wechat_article_is_kept_as_a_single_item_source() {
         .expect("article subscription");
     assert_eq!(feed.kind, "article");
     assert_eq!(feed.title, "测试公众号文章");
+    assert!(feed.folder_id.is_some(), "imports default to a folder");
+    assert!(
+        core.store
+            .list_folders()
+            .unwrap()
+            .iter()
+            .any(|folder| folder.name == "公众号文章"),
+        "the default article folder must exist"
+    );
 
     let items = core
         .store
