@@ -18,7 +18,13 @@
 
 ## 快速开始
 
-### 用发布包（推荐）
+### 用安装包（MSI，带桌面和开始菜单图标，推荐）
+
+1. 从 [Releases](https://github.com/juncaifeng/suba/releases) 下载 `suba-v*-windows-x64.msi`（可核对 `.msi.sha256`），双击安装。
+2. 安装后桌面有 `suba` 快捷方式，开始菜单直接搜 `suba` 即可启动桌面端（快捷方式指向 `suba-ui.exe`）。
+3. 安装目录会自动加入系统 `PATH`，新开终端可直接运行 `suba feeds` / `suba presets` 等 CLI；在 Windows「设置 → 应用 → 安装的应用」里可标准卸载（自动清理快捷方式）。
+
+### 用便携包（zip）
 
 1. 从 [Releases](https://github.com/juncaifeng/suba/releases) 下载 `suba-v*-windows-x64.zip` 并解压。
 2. 运行 `suba.exe ui`，或直接双击 `suba-ui.exe`。

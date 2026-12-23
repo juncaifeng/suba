@@ -36,3 +36,22 @@ jobs:
         run: cargo test --workspace
       - name: UI interaction tests (headless)
         run: cargo test -p suba-ui --features ui-tests --profile uitest
+
+  msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Build CLI
+        run: cargo build --profile release-quick -p suba-cli
+      - name: Build Rune UI
+        run: cargo build --profile release-quick -p suba-ui
+      - name: Package zip
+        shell: pwsh
+        run: ./.github/scripts/package.ps1 -Name "suba-ci-windows-x64" -ProfileDir "target/release-quick"
+      - name: Package MSI (with silent install/uninstall smoke)
+        shell: pwsh
+        run: ./.github/scripts/package-msi.ps1 -Name "suba-ci-windows-x64" -ProfileDir "target/release-quick" -SmokeInstall

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.1 — 2026-12-23
+
+- **新增 MSI 安装包**：GitHub Actions 使用 WiX 3.11 同时产出 `.msi`（与 `.zip` 便携包并存）。
+  - 开始菜单快捷方式 `suba.lnk` 直接放在当前用户的“程序”根目录（不在子文件夹里，搜索 `suba` 立即可见）。
+  - 桌面快捷方式放在当前用户的**个人桌面**（指向 `suba-ui.exe`，带 suba 图标），不写公共桌面。
+  - 自动把安装目录加入系统 `PATH`（`suba` CLI 新终端直接可用），在“应用和功能 / 设置”里有标准卸载项，卸载时清理快捷方式与安装目录。
+  - CI 每次构建都对 MSI 做真实静默安装 → 校验文件/CLI 版本/快捷方式目标 → 静默卸载 → 校验清理干净 的冒烟测试；正式版 MSI 带构建来源 provenance 与 `.sha256`。
+
 ## v0.6.0 — 2026-12-23
 
 - **新增预置「AI 实验室官方动态（扩展）」`ai-labs`**：Anthropic News（Claude）、Kimi 资讯、Mistral AI、Qwen 博客、Google AI Blog、Google Research Blog、Hugging Face Blog、Apple Machine Learning Research、Microsoft Research Blog。
