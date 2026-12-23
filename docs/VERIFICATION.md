@@ -56,6 +56,15 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
+### MSI 安装包与快捷方式（v0.6.1，CI 真实静默安装/卸载冒烟）
+
+- GitHub Actions `release-dev` / `ci` 在 `windows-latest`（预装 WiX Toolset 3.14）用 `packaging/windows/suba.wxs` + `.github/scripts/package-msi.ps1` 生成 MSI 并加 `.msi.sha256`。
+- CI 冒烟步骤（`-SmokeInstall`）真实执行 `msiexec /i ... /qn INSTALLDIR=...` → 断言：
+  - 安装文件存在（`suba.exe`、`suba-ui.exe`、`recipes/anthropic-news.json`、`recipes/kimi-news.json`、`presets/ai-labs.json`、`presets/ai-industry.json`）；
+  - 已安装 `suba.exe --version` 输出版本号匹配（实测 `suba 0.6.1`）；
+  - 当前用户**个人桌面** `Desktop\suba.lnk` 与开始菜单 Programs 根目录 `Programs\suba.lnk` 均存在且 Target 指向安装目录下的 `suba-ui.exe`（不在 Public Desktop，也不在子文件夹）；
+  - 再执行 `msiexec /x` 静默卸载，断言二进制与两个快捷方式全部被清理。
+
 ### 更多 AI 官方 news 源（v0.6.0，真实站点）
 
 用发布包实测两个新预置（`preset-add ai-labs` / `preset-add ai-industry`）：**17/17 源添加成功，last_error 均为空**。

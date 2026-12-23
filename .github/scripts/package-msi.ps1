@@ -126,7 +126,7 @@ if ($LASTEXITCODE -ne 0) { throw "candle failed with exit code $LASTEXITCODE" }
 
 $msiPath = Join-Path $repoRoot "dist/$Name.msi"
 if (Test-Path -LiteralPath $msiPath) { Remove-Item -LiteralPath $msiPath -Force }
-& $light -nologo -ext WixUIExtension -out $msiPath (Join-Path $buildDir "suba.wixobj") (Join-Path $buildDir "extra.wixobj")
+& $light -nologo -ext WixUIExtension -pdbout (Join-Path $buildDir "$Name.wixpdb") -out $msiPath (Join-Path $buildDir "suba.wixobj") (Join-Path $buildDir "extra.wixobj")
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $msiPath)) { throw "light failed with exit code $LASTEXITCODE" }
 
 $hash = (Get-FileHash $msiPath -Algorithm SHA256).Hash.ToLower()
