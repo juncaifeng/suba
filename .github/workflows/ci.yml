@@ -38,6 +38,8 @@ jobs:
         run: cargo test -p suba-ui --features ui-tests --profile uitest
 
   msi:
+    # Push-to-main MSI build + smoke is already covered by release-dev; run here for PRs / manual runs.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
