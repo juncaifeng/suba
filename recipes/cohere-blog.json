@@ -1,0 +1,37 @@
+{
+  "id": "cohere-blog",
+  "title": "Cohere Blog",
+  "description": "抓取 cohere.com/blog 的 Cohere 官方博客与产品发布（CSS 选择器）。",
+  "version": 1,
+  "match": [
+    "cohere.com",
+    "www.cohere.com"
+  ],
+  "tags": [
+    "ai",
+    "cohere",
+    "blog"
+  ],
+  "author": "suba",
+  "homepage": "https://cohere.com/blog",
+  "list": {
+    "selector": "a[class*=\"group/featured\"][href^=\"/blog/\"]",
+    "limit": 20
+  },
+  "fields": {
+    "title": {
+      "selector": "",
+      "attr": "aria-label"
+    },
+    "link": {
+      "selector": "",
+      "attr": "href",
+      "abs": true
+    },
+    "guid": {
+      "selector": "",
+      "attr": "href",
+      "abs": true
+    }
+  }
+}

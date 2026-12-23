@@ -1,0 +1,41 @@
+{
+  "id": "ai-industry",
+  "title": "AI 工程与产业动态",
+  "description": "Cohere、Stability AI、NVIDIA、Microsoft Azure、AWS、Together AI、Ollama 的官方新闻与工程博客。",
+  "sources": [
+    {
+      "title": "Cohere Blog",
+      "url": "https://cohere.com/blog",
+      "recipe_id": "cohere-blog"
+    },
+    {
+      "title": "Stability AI News",
+      "url": "https://stability.ai/news-updates",
+      "recipe_id": "stability-news"
+    },
+    {
+      "title": "NVIDIA Blog",
+      "url": "https://blogs.nvidia.com/feed/"
+    },
+    {
+      "title": "NVIDIA Technical Blog",
+      "url": "https://developer.nvidia.com/blog/feed/"
+    },
+    {
+      "title": "Microsoft Azure AI Blog",
+      "url": "https://azure.microsoft.com/en-us/blog/feed/"
+    },
+    {
+      "title": "AWS Machine Learning Blog",
+      "url": "https://aws.amazon.com/blogs/machine-learning/feed/"
+    },
+    {
+      "title": "Together AI Blog",
+      "url": "https://www.together.ai/blog/rss.xml"
+    },
+    {
+      "title": "Ollama Blog",
+      "url": "https://ollama.com/blog/rss.xml"
+    }
+  ]
+}

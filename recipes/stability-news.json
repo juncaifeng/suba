@@ -1,0 +1,42 @@
+{
+  "id": "stability-news",
+  "title": "Stability AI News",
+  "description": "抓取 stability.ai/news-updates 的 Stability AI 官方新闻与更新（CSS 选择器）。",
+  "version": 1,
+  "match": [
+    "stability.ai",
+    "www.stability.ai"
+  ],
+  "tags": [
+    "ai",
+    "stability",
+    "news"
+  ],
+  "author": "suba",
+  "homepage": "https://stability.ai/news-updates",
+  "list": {
+    "selector": "article.blog-item",
+    "limit": 20
+  },
+  "fields": {
+    "title": {
+      "selector": "h1.blog-title",
+      "attr": "text"
+    },
+    "link": {
+      "selector": "h1.blog-title a",
+      "attr": "href",
+      "abs": true
+    },
+    "guid": {
+      "selector": "h1.blog-title a",
+      "attr": "href",
+      "abs": true
+    },
+    "published": {
+      "selector": "time.blog-date",
+      "attr": "text",
+      "date_format": "%m/%d/%y"
+    }
+  }
+}

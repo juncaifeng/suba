@@ -1,0 +1,45 @@
+{
+  "id": "ai-labs",
+  "title": "AI 实验室官方动态（扩展）",
+  "description": "Anthropic Claude、Kimi、Mistral、Qwen、Google AI / Research、Hugging Face、Apple ML、Microsoft Research 等官方动态；Claude 与 Kimi 使用自定义采集。",
+  "sources": [
+    {
+      "title": "Anthropic News（Claude）",
+      "url": "https://www.anthropic.com/news",
+      "recipe_id": "anthropic-news"
+    },
+    {
+      "title": "Kimi 资讯",
+      "url": "https://www.kimi.com/news/",
+      "recipe_id": "kimi-news"
+    },
+    {
+      "title": "Mistral AI News",
+      "url": "https://mistral.ai/news/rss"
+    },
+    {
+      "title": "Qwen 博客",
+      "url": "https://qwenlm.github.io/blog/index.xml"
+    },
+    {
+      "title": "Google AI Blog",
+      "url": "https://blog.google/innovation-and-ai/technology/ai/rss/"
+    },
+    {
+      "title": "Google Research Blog",
+      "url": "https://research.google/blog/rss/"
+    },
+    {
+      "title": "Hugging Face Blog",
+      "url": "https://huggingface.co/blog/feed.xml"
+    },
+    {
+      "title": "Apple Machine Learning Research",
+      "url": "https://machinelearning.apple.com/rss.xml"
+    },
+    {
+      "title": "Microsoft Research Blog",
+      "url": "https://www.microsoft.com/en-us/research/feed/"
+    }
+  ]
+}

@@ -68,6 +68,80 @@
         "news"
       ],
       "author": "suba"
+    },
+    {
+      "id": "anthropic-news",
+      "title": "Anthropic News（Claude）",
+      "description": "抓取 www.anthropic.com/news 的 Anthropic / Claude 官方新闻、公告与研究文章",
+      "version": 1,
+      "url": "anthropic-news.json",
+      "sha256": "444fce2530521524910d3db9550ea21906ceee4ab6b64a426d3ef8adb3299404",
+      "match": [
+        "www.anthropic.com",
+        "anthropic.com"
+      ],
+      "tags": [
+        "ai",
+        "anthropic",
+        "claude",
+        "news"
+      ],
+      "author": "suba"
+    },
+    {
+      "id": "kimi-news",
+      "title": "Kimi 资讯（月之暗面）",
+      "description": "抓取 www.kimi.com/news 的 Kimi / 月之暗面官方资讯与产品发布",
+      "version": 1,
+      "url": "kimi-news.json",
+      "sha256": "2d2e86334eb1ef5efa6b4a6ed68fde7e6a5dff0a0f13c2946a27c2f76d33e867",
+      "match": [
+        "www.kimi.com",
+        "kimi.com"
+      ],
+      "tags": [
+        "ai",
+        "kimi",
+        "moonshot",
+        "news"
+      ],
+      "author": "suba"
+    },
+    {
+      "id": "cohere-blog",
+      "title": "Cohere Blog",
+      "description": "抓取 cohere.com/blog 的 Cohere 官方博客与产品发布",
+      "version": 1,
+      "url": "cohere-blog.json",
+      "sha256": "5b7556efaed4a6d45057e5fde853f2652bad04de928a50bea70f08df77bf4308",
+      "match": [
+        "cohere.com",
+        "www.cohere.com"
+      ],
+      "tags": [
+        "ai",
+        "cohere",
+        "blog"
+      ],
+      "author": "suba"
+    },
+    {
+      "id": "stability-news",
+      "title": "Stability AI News",
+      "description": "抓取 stability.ai/news-updates 的 Stability AI 官方新闻与更新",
+      "version": 1,
+      "url": "stability-news.json",
+      "sha256": "5515a2e8897631c672b8afab237fcb942b37f486824dd16573482ce2fe1e67e3",
+      "match": [
+        "stability.ai",
+        "www.stability.ai"
+      ],
+      "tags": [
+        "ai",
+        "stability",
+        "news"
+      ],
+      "author": "suba"
     }
   ]
 }

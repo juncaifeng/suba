@@ -1,0 +1,47 @@
+{
+  "id": "kimi-news",
+  "title": "Kimi 资讯（月之暗面）",
+  "description": "抓取 www.kimi.com/news 的 Kimi / 月之暗面官方资讯与产品发布（CSS 选择器）。",
+  "version": 1,
+  "match": [
+    "www.kimi.com",
+    "kimi.com"
+  ],
+  "tags": [
+    "ai",
+    "kimi",
+    "moonshot",
+    "news"
+  ],
+  "author": "suba",
+  "homepage": "https://www.kimi.com/news/",
+  "list": {
+    "selector": "div.menu-card",
+    "limit": 20
+  },
+  "fields": {
+    "title": {
+      "selector": "h2.card-title",
+      "attr": "text"
+    },
+    "link": {
+      "selector": "a[href^=\"/news/\"]",
+      "attr": "href",
+      "abs": true
+    },
+    "guid": {
+      "selector": "a[href^=\"/news/\"]",
+      "attr": "href",
+      "abs": true
+    },
+    "content": {
+      "selector": "p.card-desc",
+      "attr": "text"
+    },
+    "published": {
+      "selector": "div.resources-explore-meta-row span",
+      "attr": "text",
+      "date_format": "%Y-%m-%d"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "anthropic-news",
+  "title": "Anthropic News（Claude）",
+  "description": "抓取 www.anthropic.com/news 的 Anthropic / Claude 官方新闻、公告与研究文章（CSS 选择器）。",
+  "version": 1,
+  "match": [
+    "www.anthropic.com",
+    "anthropic.com"
+  ],
+  "tags": [
+    "ai",
+    "anthropic",
+    "claude",
+    "news"
+  ],
+  "author": "suba",
+  "homepage": "https://www.anthropic.com/news",
+  "list": {
+    "selector": "article[class]",
+    "limit": 20
+  },
+  "fields": {
+    "title": {
+      "selector": "h2, h3",
+      "attr": "text"
+    },
+    "link": {
+      "selector": "a[class*=\"tileLink\"]",
+      "attr": "href",
+      "abs": true
+    },
+    "guid": {
+      "selector": "a[class*=\"tileLink\"]",
+      "attr": "href",
+      "abs": true
+    },
+    "published": {
+      "selector": "time",
+      "attr": "text",
+      "date_format": "%b %d, %Y"
+    }
+  }
+}

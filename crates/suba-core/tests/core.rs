@@ -240,6 +240,59 @@ async fn json_api_uses_its_recipe_instead_of_being_parsed_as_a_feed() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+#[test]
+fn bundled_recipes_presets_and_manifest_are_consistent() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let recipes = suba_core::recipe::load_all(&root.join("recipes")).unwrap();
+    for id in [
+        "anthropic-news",
+        "kimi-news",
+        "cohere-blog",
+        "stability-news",
+        "deepseek-news",
+    ] {
+        assert!(
+            recipes.iter().any(|recipe| recipe.id == id),
+            "missing bundled recipe {id}"
+        );
+    }
+
+    let presets = suba_core::preset::load_all(&root.join("presets")).unwrap();
+    for id in ["ai-labs", "ai-industry"] {
+        assert!(
+            presets.iter().any(|preset| preset.id == id),
+            "missing bundled preset {id}"
+        );
+    }
+    for preset in &presets {
+        assert!(!preset.sources.is_empty(), "preset {} is empty", preset.id);
+        for source in &preset.sources {
+            if let Some(recipe_id) = &source.recipe_id {
+                assert!(
+                    recipes.iter().any(|recipe| &recipe.id == recipe_id),
+                    "preset {} references unknown recipe {recipe_id}",
+                    preset.id
+                );
+            }
+        }
+    }
+
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("recipes").join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    for entry in manifest["recipes"].as_array().unwrap() {
+        let id = entry["id"].as_str().unwrap();
+        let file = entry["url"].as_str().unwrap();
+        let bytes = std::fs::read(root.join("recipes").join(file)).unwrap();
+        assert_eq!(
+            entry["sha256"].as_str().unwrap(),
+            suba_core::util::sha256_hex(&bytes),
+            "manifest sha256 mismatch for {id} ({file})"
+        );
+    }
+}
+
 #[tokio::test]
 async fn wechat_article_is_kept_as_a_single_item_source() {
     use std::io::{Read, Write};
