@@ -86,8 +86,8 @@ $sb = New-Object System.Text.StringBuilder
 $rootFiles = Get-ChildItem -LiteralPath $stage -File | Where-Object { $_.Extension -ne '.exe' }
 foreach ($f in $rootFiles) {
     $key = "root/" + $f.Name
-    [void]$sb.AppendLine(('      <Component Id="{0}" Guid="{1}" Directory="INSTALLDIR" Win64="yes"><File Id="{2}" Source="{3}" KeyPath="yes" /></Component>' -f ` + "
-        (Get-MsiId "C" $key), (Get-StableGuid $key), (Get-MsiId "F" $key), (Escape-Xml $f.FullName))))
+    $line = '      <Component Id="{0}" Guid="{1}" Directory="INSTALLDIR" Win64="yes"><File Id="{2}" Source="{3}" KeyPath="yes" /></Component>' -f (Get-MsiId "C" $key), (Get-StableGuid $key), (Get-MsiId "F" $key), (Escape-Xml $f.FullName)
+    [void]$sb.AppendLine($line)
 }
 
 foreach ($sub in @("recipes", "presets")) {
@@ -96,8 +96,8 @@ foreach ($sub in @("recipes", "presets")) {
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($stage.Length + 1).Replace('\', '/')
         $key = "sub/" + $rel
-        [void]$sb.AppendLine(('      <Component Id="{0}" Guid="{1}" Directory="{2}" Win64="yes"><File Id="{3}" Source="{4}" KeyPath="yes" /></Component>' -f ` + "
-            (Get-MsiId "C" $key), (Get-StableGuid $key), $dirId, (Get-MsiId "F" $key), (Escape-Xml $f.FullName))))
+        $line = '      <Component Id="{0}" Guid="{1}" Directory="{2}" Win64="yes"><File Id="{3}" Source="{4}" KeyPath="yes" /></Component>' -f (Get-MsiId "C" $key), (Get-StableGuid $key), $dirId, (Get-MsiId "F" $key), (Escape-Xml $f.FullName)
+        [void]$sb.AppendLine($line)
     }
 }
 
