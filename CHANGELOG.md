@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0 — 2026-12-23
+
+- **新增预置「AI 实验室官方动态（扩展）」`ai-labs`**：Anthropic News（Claude）、Kimi 资讯、Mistral AI、Qwen 博客、Google AI Blog、Google Research Blog、Hugging Face Blog、Apple Machine Learning Research、Microsoft Research Blog。
+- **新增预置「AI 工程与产业动态」`ai-industry`**：Cohere Blog、Stability AI News、NVIDIA Blog、NVIDIA Technical Blog、Microsoft Azure AI Blog、AWS Machine Learning Blog、Together AI Blog、Ollama Blog。
+- **新增 4 个自定义采集 recipe**：`anthropic-news`、`kimi-news`、`cohere-blog`、`stability-news`，随包安装并写入 `recipes/manifest.json`（sha256 校验）。
+- 真实验证：新增两个预置 17/17 源订阅成功、无 `last_error`；Claude 5 条、Kimi 12 条、Cohere 4 条、Stability 20 条；15 个新 RSS 源各 10–100 条（OpenAI 1488 条沿用原预置）。
+
 ## v0.5.1 — 2026-12-15
 
 - **公众号文章导入更好用**：链接导入的文章默认归入「公众号文章」文件夹，回执显示“已导入文章：标题”，CLI 输出标记 `[article]`。

@@ -56,6 +56,34 @@
 - 同步完成后头部变为 `3 篇 · 21:26 同步`，回执在随后的 10 秒自动同步后仍保留。
 - 同步期间当前文章、正文与内联图片保持不变。
 
+### 更多 AI 官方 news 源（v0.6.0，真实站点）
+
+用发布包实测两个新预置（`preset-add ai-labs` / `preset-add ai-industry`）：**17/17 源添加成功，last_error 均为空**。
+
+| 预置 | 来源 | 抓取方式 | 实测条数 |
+|---|---|---|---|
+| ai-labs | Anthropic News（Claude） | recipe `anthropic-news` | 5 |
+| ai-labs | Kimi 资讯 | recipe `kimi-news` | 12 |
+| ai-labs | Mistral AI News | RSS `mistral.ai/news/rss` | 101 |
+| ai-labs | Qwen 博客 | RSS `qwenlm.github.io/blog/index.xml` | 44 |
+| ai-labs | Google AI Blog | RSS | 20 |
+| ai-labs | Google Research Blog | RSS | 100 |
+| ai-labs | Hugging Face Blog | RSS | 100 |
+| ai-labs | Apple Machine Learning Research | RSS | 10 |
+| ai-labs | Microsoft Research Blog | RSS | 10 |
+| ai-industry | Cohere Blog | recipe `cohere-blog` | 4 |
+| ai-industry | Stability AI News | recipe `stability-news` | 20 |
+| ai-industry | NVIDIA Blog | RSS | 18 |
+| ai-industry | NVIDIA Technical Blog | RSS | 100 |
+| ai-industry | Microsoft Azure AI Blog | RSS | 10 |
+| ai-industry | AWS Machine Learning Blog | RSS | 20 |
+| ai-industry | Together AI Blog | RSS | 100 |
+| ai-industry | Ollama Blog | RSS | 64 |
+
+- 原有 `ai-official` 的 OpenAI（1488）、Google DeepMind（100）、DeepSeek（recipe）保持可用。
+- 自定义采集验证样例：Anthropic 首条《Updating Claude’s constitution》（2026-12-21）、Kimi 首条《Kimi 发布游戏开发与创意工作解决方案》（2026-12-04）、Cohere 首条 `/blog/the-future-of-work-debate-has-an-evidence-problem`、Stability 首条《Make an audio model yours: Introducing Signature Models》（2026-12-17）。
+- 4 个新 recipe 已写入 `recipes/manifest.json` 并带 sha256；CI 测试校验 bundled recipes / presets / manifest 一致性。
+
 ### 公众号文章单篇订阅（v0.5.0，真实文章）
 
 - 文章：`https://mp.weixin.qq.com/s/fKaKM2HxsXkFTxJJfubkvw`（MiniMax 稀宇科技）。

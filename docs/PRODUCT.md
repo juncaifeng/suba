@@ -50,7 +50,7 @@
 
 1. 摘要型 RSS（Aeon、部分媒体）打开文章后自动抓取原文全文，状态栏显示“正在抓取全文…”，正文替换为完整段落并保留图片；失败提示按 `o` 打开原文，`f` 可重试。
 2. 全文缓存在本地（每篇只抓一次），再次打开立即显示；只用于个人离线阅读，正文保留原文链接。
-3. 侧栏「订阅市场…」或 `m` 列出随包预置：AI 官方动态（DeepSeek recipe + OpenAI + DeepMind）、中文深度阅读（少数派/V2EX/阮一峰/Aeon）、加密媒体日报、工程与技术；可逐个源或整包添加。
+3. 侧栏「订阅市场…」或 `m` 列出随包预置：AI 官方动态（DeepSeek recipe + OpenAI + DeepMind）、AI 实验室官方动态扩展（Anthropic/Claude、Kimi、Mistral、Qwen、Google AI/Research、Hugging Face、Apple ML、Microsoft Research）、AI 工程与产业动态（Cohere、Stability、NVIDIA、Azure、AWS、Together AI、Ollama）、中文深度阅读、加密媒体日报、工程与技术；可逐个源或整包添加。
 4. CLI：`suba presets` 浏览，`suba preset-add <id>` 整包添加，`suba fulltext <id>` 抓取单篇全文。
 
 ### 5. 公众号与单篇文章
@@ -87,7 +87,7 @@
 - [x] 正文内联图片：真机截图 + CI 端到端下载/解码测试（v0.3.8 dev）。
 - [x] 真实交互：资源管理器拖入 OPML、j/k、列表与正文滚轮、剪贴板订阅、`o` 打开浏览器（v0.3.8 发布包，见 `docs/VERIFICATION.md`）。
 - [x] 全文抓取：Aeon 摘要 29 词 → 正文 3438 词，DeepSeek 4 词 → 209 词，均带正文图片；CI 覆盖提取器与缓存（v0.4.0）。
-- [x] 订阅市场：4 个预置包、逐个源/整包添加；DeepSeek 官方动态走自定义 recipe；CLI 与 UI 同源 API（v0.4.0）。
+- [x] 订阅市场：6 个预置包（含 `ai-labs`、`ai-industry`）、逐个源/整包添加；Anthropic Claude、Kimi、Cohere、Stability、DeepSeek 走自定义 recipe；CLI 与 UI 同源 API（v0.4.0–v0.6.0）。
 - [x] 真实站点抽样 10 个 + 3 个 recipe（v0.3.8/0.3.9）：9/10 直接订阅成功，无 RSS 站点返回可读错误；3/3 recipe 成功；12 源 586 条、47 条含图，真机图片渲染通过。CoinDesk 刷新被上游 429 限流，已正确标记。详见 `docs/VERIFICATION.md`。
 
 ## 指标（首版人工观察）

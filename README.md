@@ -45,7 +45,7 @@ cargo run -p suba-cli -- read 12
 - 正文按纯文本排版，可拖选文本并用 `Ctrl+C` 复制；内联显示前 4 张图片，按原始比例铺满正文宽度（加载中/失败都有状态）；更多图片可点原文链接或按 `o` 在浏览器查看；
 - 摘要型 RSS（例如 Aeon 的 “Read on Aeon”）会自动抓取原文全文并缓存，状态栏显示进度；`f` 可重试，`suba fulltext <id>` 供脚本使用；
 - 公众号文章链接（`https://mp.weixin.qq.com/s/...`）可直接粘贴导入，单篇保存标题、公众号、时间、正文与图片，默认归入「公众号文章」文件夹；账号时间线需外部 RSS 桥；
-- 侧栏「订阅市场…」（或按 `m`）提供随包预置订阅（AI 官方动态、中文深度阅读、加密媒体、工程与技术），可只添加需要的源；CLI：`suba presets` / `suba preset-add ai-official`；
+- 侧栏「订阅市场…」（或按 `m`）提供随包预置订阅（AI 官方动态、AI 实验室官方动态（扩展：Claude / Kimi / Mistral / Qwen 等）、AI 工程与产业动态、中文深度阅读、加密媒体、工程与技术），可只添加需要的源；CLI：`suba presets` / `suba preset-add ai-labs`；
 - 全文抓取仅供个人离线阅读，正文始终保留原文链接；
 - 远程模式：`SUBA_URL=http://host:7788 SUBA_TOKEN=... suba-ui.exe`。
 
